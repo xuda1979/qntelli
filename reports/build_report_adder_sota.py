@@ -35,9 +35,11 @@ def main():
     bitstr, shots = list(counts.items())[0]
     n = exp["n_bits"]
     a_in, b_in = exp["a_in"], exp["b_in"]
-    want = (a_in + b_in) | (b_in << n)
-    int_le = int(bitstr, 2)
-    int_be = int(bitstr[::-1], 2)
+    want = (a_in + b_in) | (b_in << n)   # = 19
+    raw = int(bitstr, 2)                 # Kunlun 返回键的原样数值（=50，无直接意义）
+    le = int(bitstr[::-1], 2)            # c[0]=LSB 的常规读数（=19，与 want 一致）
+    reg_a = le & ((1 << n) - 1)          # a 寄存器低 3 位 -> 3
+    reg_b = le >> n                      # b 寄存器高 3 位 -> 2
 
     doc = new_doc(
         "案例研究——原地加法器 a += b（sota_harness 演化优化）",
@@ -54,8 +56,8 @@ def main():
          "sota_quantum_circuits 的演化（Evolution）循环优化：通过 Toffoli 约简变异子搜索并在"
          "校验（certify）后采纳候选，最终得到 4 个 Toffoli 门、7 个量子比特、TQ 成本 28 的"
          "最优实现。优化后的线路翻译为 OpenQASM 2.0，并在昆仑（aihuanxin.cn）量子模拟器上"
-         "实机验证。1024 次采样全部得到比特串 110010₂，其值为 19 = (1+2) | (2<<3)，与原地加法"
-         "的解析参考值一致，并在两种端序约定下均验证通过。")
+         "实机验证。1024 次采样全部得到比特串 110010₂；按昆仑位反转约定读取（010011₂）"
+         "其值为 19 = (1+2) | (2<<3)，与原地加法的解析参考值一致。")
 
     key_results(doc, [
         ("算法家族", "adder/3（原地加法，CDKM 波纹进位）"),
@@ -63,7 +65,7 @@ def main():
         ("生成种子", "CDKM 模板（cdkm_n3），模式 sota-template"),
         ("优化器", "sota_harness 演化：Mbu/AncillaPack/RedundantPairElim 变异子，按 TQ 择优"),
         ("优化后线路", "4 个 Toffoli 门，7 个量子比特，TQ = 28（已校验）"),
-        ("验证结果", "昆仑实机模拟：1024/1024 次 = 110010₂ = 和 3 | (b<<3)；ok=true"),
+        ("验证结果", "昆仑实机模拟：1024/1024 次 = 110010₂（位反转后 010011₂ = 和 3 | (b<<3)）；ok=true"),
     ])
 
     # ---------------------------------------------------- Background & theory
@@ -144,10 +146,10 @@ def main():
                caption=f"表 2 - 昆仑实机测量分布（{sim['counts']}，1024 次采样确定性输出）",
                col_widths=[3.0, 3.0])
     para(doc,
-         f"唯一测量结果 110010₂：按寄存器内小端读取（a = 低 {n} 位，b = 高 {n} 位），"
-         f"int = {int_le} = (a+b) | (b<<n) = {a_in+b_in} | ({b_in}<<{n}) = {want}；"
-         f"按大端（整体反转）读取为 {int_be} = {(a_in+b_in)<<n} | {b_in}。两种约定均与解析"
-         f"参考一致：a 寄存器得和 {a_in+b_in}，b 寄存器保持 {b_in}。")
+         f"唯一测量结果 110010₂。Kunlun 返回的比特串是位反转的：{bitstr} 的原始数值为 {raw}，"
+         f"反转后 010011₂ 的数值 {le} 恰为期望的 (a+b) | (b<<n) = {a_in+b_in} | ({b_in}<<{n}) "
+         f"= {want}。按常规小端读法解析反转串的寄存器：a = 低 {n} 位 = {reg_a}（与期望和 "
+         f"{a_in+b_in} 一致），b = 高 {n} 位 = {reg_b}（保持不变）。")
     data_table(doc, ["指标", "值"],
                [["验证阶段", "simulate"],
                 ["后端", sim["backend"] + "（真实云端，aihuanxin.cn）"],
@@ -157,8 +159,8 @@ def main():
                 ["ok", str(sim["ok"])]],
                caption="表 3 - 智能体验证结果",
                col_widths=[5.0, 4.0])
-    callout(doc, f"已验证：昆仑实机 1024/1024 次采样 = 110010₂ = 19 = (1+2) | (2<<3)，"
-                 f"ok=true，两种端序约定均成立。", kind="success")
+    callout(doc, f"已验证：昆仑实机 1024/1024 次采样 = 110010₂（位反转后 010011₂ = 19 = "
+                 f"(1+2) | (2<<3)，a 寄存器得和 3、b 寄存器保持 2），ok=true。", kind="success")
 
     # ---------------------------------------------------- Result 3: optimization
     h1(doc, "6. 结果三——线路优化成果")
