@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 import uuid
@@ -341,8 +342,9 @@ def load_step(run_id: str, step: str) -> dict[str, Any]:
 def step_model(problem: str, *, params: dict[str, Any] | None = None,
                template: str | None = None) -> dict[str, Any]:
     mods = _import_qac()
+    params = params or {}
     plan = mods["qp"].plan_from_problem(problem, template=template,
-                                        params=params or {})
+                                        params=params)
     spec = plan.spec
     spec_d = None
     if spec is not None:
@@ -359,10 +361,15 @@ def step_model(problem: str, *, params: dict[str, Any] | None = None,
         if any(w in low for w in ("fourier", "qft", "period", "phase estimation")):
             key = "qft"
         elif any(w in low for w in ("adder", "addition", "in-place", "in place",
-                                    "a += b", "a+b", "a + b", "sum")):
+                                    "a += b", "a+b", "a + b", "sum",
+                                    " add ")) or low.startswith("add "):
             # qac has no adder support; the sota_harness covers it, and the
-            # number of bits comes from params (default 3).
-            n = int(params.get("n_bits", params.get("qubits", 3)))
+            # number of bits comes from params, else from "N-bit/N-qubit"
+            # phrasing in the problem, else default 3.
+            n = int(params.get("n_bits", params.get("qubits", 0))) or 0
+            if not n:
+                m = re.search(r"(\d+)\s*-?\s*(?:bit|qubit)", low)
+                n = int(m.group(1)) if m else 3
             key = f"adder/{n}"
             notes = list(notes or []) + [
                 " | adder family |a>|b> -> |a+b mod 2^n>|b>, "
