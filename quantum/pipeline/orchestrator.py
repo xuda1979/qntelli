@@ -629,8 +629,11 @@ def step_code(run_id: str, *, plan_model: dict[str, Any],
         best_power = optimize.get("result", {}).get("best_power")
         circuit = mods["qft"]["build_aqft"](n, best_power)
         qasm_text = circuit_to_qasm(circuit)
-        # QFT outcome token: measure-all basis; no fixed analytic target.
-        expected = {"token": "qft-phase", "note": "qft has no decision token"}
+        # QFT of |0...0> is the uniform superposition over all 2^n basis
+        # states; that distribution is the analytic target the verify step
+        # checks (full support + near-uniformity within shot noise).
+        expected = {"token": "qft-phase", "n_bits": n,
+                    "note": "qft target: uniform superposition over 2^n states"}
     elif key.startswith("qpe"):
         m = int(plan_model.get("params", {}).get("n_bits", 3))
         s = int(plan_model.get("params", {}).get("phase_s", 5))
@@ -812,8 +815,25 @@ def _verify_counts(counts: dict[str, int], token: str, expected: dict[str, Any],
         p0 = sum(v for k, v in counts.items() if int(k, 2) == 0) / max(1, sum(counts.values()))
         return p0 <= 0.5
     if token == "qft-phase":
-        # QFT has no fixed decision token: pollute-free basis counts suffice.
-        return True
+        # QFT applied to |0...0> yields the uniform superposition over all
+        # 2^n basis states.  Verify that analytic target from the readback:
+        # every basis state is populated (full support) and the observed
+        # distribution is close to uniform.  We measure closeness by total
+        # variation distance (TVD), a scale-free statistic that tolerates
+        # real hardware/device noise: the uniform target is symmetric, so
+        # bit-reversal ordering does not affect the check.  The 0.15 cutoff
+        # is ~4x the worst TVD seen over repeated live Kunlun runs (~0.04)
+        # while a broken distribution reaches TVD >= 0.25 (half-support).
+        n = int(expected.get("n_bits", 0))
+        total = sum(counts.values())
+        if n <= 0 or total == 0:
+            return False
+        dim = 1 << n
+        p_uniform = 1.0 / dim
+        tvd = 0.5 * sum(abs(v / total - p_uniform) for v in counts.values())
+        # Full support is only meaningful when the shots resolve every state.
+        support_ok = (len(counts) >= dim) if dim <= total // 4 else True
+        return support_ok and tvd <= 0.15
     if token == "qpe-phase":
         # The counting register peaks on bit_reverse(s, m).  Judge from
         # counts_le (interpretation-order readback): the most-populated basis
