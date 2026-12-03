@@ -699,7 +699,7 @@ async function runBench(){const btn=$('#btnBench');_busyBtn(btn,true);
 /* ---------------- ORCHESTRATOR ---------------- */
 async function loadOrchLogs(){try{const d=await api('/api/orchestrator/logs');
   const sel=$('#logSelect');sel.innerHTML=(d||[]).map(l=>`<option value="${esc(l.name)}">${esc(l.name)} (${l.lines})</option>`).join('');
-}catch(e){}}
+}catch(e){console.warn('orch logs',e);toast('orchestrator logs failed: '+e.message,true)}}
 async function runOrch(){const exp=$('#orchExp').value;
   const t=$('#orchLog');t.textContent='running '+exp+' chain (executes real code + ion-trap emulator)…';
   _busyBtn($('#btnOrch'),true);
@@ -734,9 +734,13 @@ function renderOrchSummary(s){
 }
 async function doReplay(){const name=$('#logSelect').value||$('#logPath').value.trim();
   if(!name){toast('choose a log',true);return}
-  $('.tickrow')&&0;const r=await api('/api/orchestrator/replay',{log:name});
-  const out=(r.result&&(r.result.output||r.result.error))||r.error;
-  $('#replayView').textContent=out||'(empty)';}
+  _busyBtn($('#btnReplay'),true);$('#replayView').textContent='replaying '+name+'…';
+  try{const r=await api('/api/orchestrator/replay',{log:name});
+    const out=(r.result&&(r.result.output||r.result.error))||r.error||r.result;
+    $('#replayView').textContent=out||'(empty)';
+    toast(r.error?'replay failed: '+r.error:!!out?'replay done ✓':'replay finished',!!r.error);
+  }catch(e){toast('replay failed: '+e.message,true);$('#replayView').textContent='error: '+e.message}
+  _busyBtn($('#btnReplay'),false);}
 
 /* ---------------- SOLVER ---------------- */
 async function runSolve(){const q=$('#solveQ').value;if(!q){toast('enter a question',true);return}
