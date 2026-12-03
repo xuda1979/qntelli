@@ -842,6 +842,8 @@ async function runPlFull(){
   _busyBtn($('#btnPlFull'),true);$('#plLog').textContent='running FULL pipeline… (model→generate→optimize→code→simulate; simulate calls the live Kunlun simulator)';
   $('#plSteps').innerHTML='';$('#plMeta').innerHTML='';
   try{const r=await api('/api/pipeline/run',b);const res=r.result||{};
+    if(r.error)throw new Error(r.error);
+    if(res.rc===1)throw new Error(res.error||'pipeline failed');
     const rid=res.run_id||_plRunId;
     const arts=res.artifacts||res.result||{};
     plRender(rid,arts);
@@ -862,7 +864,11 @@ async function runPlStep(n){
   _busyBtn($(`#plStepBtns button[data-step="${n}"]`),true);
   $('#plLog').textContent=`running step ${n}/${PL_STEPS.length} (${PL_STEPS[n-1]})…`;
   try{const r=await api('/api/pipeline/step',b);const res=r.result||{};
-    if(r.error){throw new Error(r.error)}
+    // Worker/guarded failures arrive wrapped inside the result ({rc:1,error}),
+    // not at top level — check both so a failed step shows the real message
+    // instead of silently rendering "not run yet" chips.
+    if(r.error)throw new Error(r.error);
+    if(res.rc===1)throw new Error(res.error||`step ${n} (${PL_STEPS[n-1]}) failed`);
     const rid=res.run_id||_plRunId;_plRunId=rid;
     // Render the whole run's accumulated chips (prior steps + current) so
     // per-step mode shows the same PASS/FAIL progress as one-click mode.
