@@ -518,10 +518,12 @@ def step_generate(run_id: str, *, plan_model: dict[str, Any],
     # discovery searches the spec's sizes; the oracle/spec are fixed-instance
     # for grover/bv/dj, so search over the exact size only to keep it cheap.
     sizes = list(spec.sizes) if spec.sizes else [int(plan_model["params"].get("n_bits", 3))]
+    lit_status = plan.anchor.status if plan.anchor else "unassessed"
     outcome = mods["qs"].run_quantum_discovery(
         spec, proposer, search_sizes=sizes,
         baseline_metric=plan.baseline_metric,
-        baseline_name="classical", max_rounds=max_rounds)
+        baseline_name="classical", literature_status=lit_status,
+        max_rounds=max_rounds)
     cert = outcome.certificate
     cert_d = cert.to_dict()
     return {
