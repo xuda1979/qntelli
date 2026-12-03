@@ -576,11 +576,18 @@ INDEX_HTML = None
 
 
 def _load_index_html():
+    # Re-read the disk copy on every request so UI edits (index.html) take
+    # effect without a server restart — a stale in-memory copy silently serves
+    # outdated markup (e.g. missing a newly added button/route). On a transient
+    # read failure, fall back to the last good copy instead of erroring.
     global INDEX_HTML
     p = HERE / "index.html"
     if p.exists():
-        INDEX_HTML = p.read_text()
-        return True
+        try:
+            INDEX_HTML = p.read_text()
+            return True
+        except Exception:
+            return bool(INDEX_HTML)
     return False
 
 
