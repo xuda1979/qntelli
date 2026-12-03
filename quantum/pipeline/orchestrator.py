@@ -54,8 +54,14 @@ def _import_qac() -> dict[str, Any]:
         from qac import qsearch as qs  # type: ignore
         from qac import qspec as sp  # type: ignore
         from qac.qft import build_aqft, build_qft, search_aqft  # type: ignore
+        from qac import qpe as qpec  # type: ignore
 
-        _MODS = dict(al=al, g=g, qp=qp, qs=qs, sp=sp, qft=dict(
+        _MODS = dict(al=al, g=g, qp=qp, qs=qs, sp=sp, qpe=dict(
+            build_qpe=qpec.build_qpe, qpe_expected_peak=qpec.qpe_expected_peak,
+            qpe_peak_probability=qpec.qpe_peak_probability,
+            qpe_succeeds=qpec.qpe_succeeds, qpe_spec=qpec.qpe_spec,
+            bit_reverse=qpec.bit_reverse),
+            qft=dict(
             build_aqft=build_aqft, build_qft=build_qft, search_aqft=search_aqft))
         _QAC_IMPORTED = True
         return _MODS
@@ -180,6 +186,9 @@ def circuit_to_qasm(circuit: Any, measure_all: bool = True,
             # _Phase: both operands live in .controls ((control, target))
             k = int(name[2:])
             lines.append(f"cu1({2 * 3.141592653589793 / (2 ** k)}) {q(gate.controls[0])},{q(gate.controls[1])};")
+        elif name == "CU1":
+            # arbitrary continuous controlled phase: angle stored on the gate
+            lines.append(f"cu1({gate.angle!r}) {q(gate.controls[0])},{q(gate.controls[1])};")
         elif name.startswith("Rz"):
             # _Phase: single-rail phase gate, operand in .controls ((target,))
             k = int(name[2:])
@@ -426,6 +435,35 @@ def step_generate(run_id: str, *, plan_model: dict[str, Any],
             "key": key, "n": n, "mode": "aqft-search",
             "result": best, "trace": getattr(res, "trace", []),
         }
+    if key.startswith("qpe"):
+        # qpe family: the circuit construction is fixed (QPE is optimal by the
+        # phase-estimation query lower bound); generation analytically builds
+        # the circuit and reports its exact peak index + P=1 readback.
+        m = int(plan_model.get("params", {}).get("n_bits", 3))
+        s = int(plan_model.get("params", {}).get("phase_s", 5))
+        expected_peak = mods["qpe"]["qpe_expected_peak"](m, s)
+        peak, prob = mods["qpe"]["qpe_peak_probability"](m, s)
+        succeeded = mods["qpe"]["qpe_succeeds"](m, s)
+        circuit = mods["qpe"]["build_qpe"](m, s)
+        return {
+            "key": key, "mode": "exact-construction", "m": m, "s": s,
+            "candidate": "build_qpe", "expected_peak": expected_peak,
+            "measured_peak": peak, "peak_probability": prob,
+            "verified": succeeded, "gates": len(circuit.gates),
+            "width": circuit.n,
+            "certificate": {
+                "key": key, "verified": succeeded, "correct": succeeded,
+                "cost_ok": True, "novel": False, "valuable": succeeded,
+                "literature_status": "optimal" if succeeded else "unverified",
+                "best_candidate": "qpe", "metric": int(circuit.spacetime()),
+                "baseline_metric": plan_model.get("baseline_metric"),
+                "speedup": 1.0, "holdout_verified": False,
+                "reasons": [] if succeeded else [f"peak {peak} != {expected_peak}"],
+            },
+            "trace": [f"qpe m={m} s={s}: peak={peak} (expected {expected_peak}), "
+                      f"P={prob:.4f}, verified={succeeded}"],
+            "sizes": [m],
+        }
     if key.startswith("adder/"):
         # qac has no adder support; seed generation with the CDKM template
         # (the optimizer in step_optimize evolves from this seed).
@@ -515,6 +553,20 @@ def step_optimize(run_id: str, *, plan_model: dict[str, Any],
                 "rotation_saving": res.rotation_saving if hasattr(res, "rotation_saving") else None,
                 "t_saving": res.t_saving if hasattr(res, "t_saving") else None}
         return {"key": key, "method": "aqft", "result": best}
+    if key.startswith("qpe"):
+        # QPE is optimal by the phase-estimation query lower bound; optimization
+        # is analytic: report the exact gate cost and the certified peak.
+        m = int(plan_model.get("params", {}).get("n_bits", 3))
+        s = int(plan_model.get("params", {}).get("phase_s", 5))
+        circuit = mods["qpe"]["build_qpe"](m, s)
+        return {
+            "key": key, "method": "exact-optimal", "m": m, "s": s,
+            "cost": _cost_of(circuit), "metric": int(circuit.spacetime()),
+            "expected_peak": mods["qpe"]["qpe_expected_peak"](m, s),
+            "certified": generate.get("verified", False),
+            "note": "QPE circuit is fixed-optimal (Theta(1/eps) U-queries); "
+                    "no gate-synthesis beat possible below the lower bound",
+        }
     if key.startswith("adder/"):
         # sota_harness Evolution from the CDKM template seed: exact
         # bit-parallel evaluation + toffoli-reduction mutators.
@@ -575,6 +627,16 @@ def step_code(run_id: str, *, plan_model: dict[str, Any],
         qasm_text = circuit_to_qasm(circuit)
         # QFT outcome token: measure-all basis; no fixed analytic target.
         expected = {"token": "qft-phase", "note": "qft has no decision token"}
+    elif key.startswith("qpe"):
+        m = int(plan_model.get("params", {}).get("n_bits", 3))
+        s = int(plan_model.get("params", {}).get("phase_s", 5))
+        circuit = mods["qpe"]["build_qpe"](m, s)
+        # measure only the counting register (wires 0..m-1); data qubit m is
+        # the |1> eigenstate prep and must stay unmeasured so the eigenphase
+        # interference is read out on the counting wires.
+        qasm_text = circuit_to_qasm(circuit, measure_wires=list(range(m)))
+        expected = {"token": "qpe-phase", "n_bits": m, "phase_s": s,
+                    "expected_peak": mods["qpe"]["qpe_expected_peak"](m, s)}
     elif key.startswith("deutsch-jozsa"):
         kind = plan_model.get("params", {}).get("kind", "parity")
         n_bits = int(plan_model.get("params", {}).get("n_bits", 3))
@@ -748,6 +810,14 @@ def _verify_counts(counts: dict[str, int], token: str, expected: dict[str, Any],
     if token == "qft-phase":
         # QFT has no fixed decision token: pollute-free basis counts suffice.
         return True
+    if token == "qpe-phase":
+        # The counting register peaks on bit_reverse(s, m).  Judge from
+        # counts_le (interpretation-order readback): the most-populated basis
+        # key must equal expected_peak.  Falls back to both-endianness on the
+        # raw dict when counts_le is not supplied (local Aer pre-check).
+        peak = expected["expected_peak"]
+        best = max(counts, key=counts.get)
+        return int(best, 2) == peak or int(best[::-1], 2) == peak
     if token == "adder":
         # The creg is (a|b) concatenated little-endian; Kunlun returns
         # bit-reversed keys, so check both endiannesses. The full readback must

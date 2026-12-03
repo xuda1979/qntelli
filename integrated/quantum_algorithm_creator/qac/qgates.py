@@ -283,6 +283,25 @@ def CP(control: int, target: int, k: int) -> QGate:
                   GateCost(t=3 * (k - 2), rotation=1, exact=False, note=ROTATION_MODEL))
 
 
+def CU1(control: int, target: int, angle: float) -> QGate:
+    """Controlled phase ``exp(i*angle)`` on |11> of (control, target).
+
+    Arbitrary (continuous) angle -- the primitive phase-estimation needs:
+    controlled-``U^{2^j}`` applies ``exp(2*pi*i * s * 2^j / 2^m)`` which is not a
+    power-of-two ``CP_k`` unless ``s`` is a power of two.  The unitary is exact;
+    cost is booked as one rotation-synthesis entry (``exact=False``) since an
+    arbitrary angle must be synthesized, except when it is a multiple of pi/4
+    (then it is an exact Clifford/S/T combination).
+    """
+    phase = complex(np.exp(1j * angle))
+    quarter = abs(angle / (np.pi / 4) - round(angle / (np.pi / 4))) < 1e-12
+    cost = GateCost(rotation=0 if quarter else 1, exact=quarter,
+                    note="" if quarter else "arbitrary controlled-phase synthesis")
+    g = _Phase((control, target), phase, "CU1", cost)
+    g.angle = float(angle)
+    return g
+
+
 def Rz(target: int, k: int) -> QGate:
     """Phase gate ``exp(2*pi*i / 2**k)`` on |1> (single-qubit Z rotation)."""
     if k < 1:

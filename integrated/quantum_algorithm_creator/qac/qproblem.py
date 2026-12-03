@@ -19,9 +19,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from . import qalgorithms as alg
+from . import qpe as _qpe
 from .literature import LITERATURE, LiteratureEntry
 from .qspec import QuantumSpec
-
 
 @dataclass
 class QuantumPlan:
@@ -44,6 +44,7 @@ SUPPORTED = {
     "bernstein-vazirani": lambda p: alg.bv_spec(p.get("n_bits", 4), p.get("secret", 5)),
     "grover": lambda p: alg.grover_spec(p.get("n_bits", 4), p.get("marked", 1),
                                         p.get("required")),
+    "qpe": lambda p: _qpe.qpe_spec(p.get("n_bits", 3), p.get("phase_s", 5)),
 }
 
 _KEYWORDS = {
@@ -51,11 +52,14 @@ _KEYWORDS = {
     "bernstein-vazirani": ("bernstein", "vazirani", "hidden string", "secret xor",
                            "linear function"),
     "grover": ("grover", "search", "marked", "unstructured", "database", "find one"),
-    "qft": ("fourier", "qft", "period", "phase estimation"),
+    "qpe": ("phase estimation", "eigenphase", "eigenvalue", "qpe",
+            "frequency estimation", "energy eigenvalue"),
+    "qft": ("fourier", "qft", "period"),
 }
 
 # Order matters when a phrase matches several keys; most specific first.
-_ROUTE_ORDER = ("bernstein-vazirani", "deutsch-jozsa", "grover", "qft")
+# "phase estimation"/"eigenvalue" must win over qft's "period".
+_ROUTE_ORDER = ("bernstein-vazirani", "deutsch-jozsa", "grover", "qpe", "qft")
 
 
 def _route(text: str) -> str | None:

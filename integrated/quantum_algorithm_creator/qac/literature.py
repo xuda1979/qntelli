@@ -70,6 +70,16 @@ LITERATURE: dict[str, LiteratureEntry] = {
         status="competitive",
         source="Coppersmith, IBM J. Res. Dev. 1994 (approximate QFT)",
     ),
+    "qpe": LiteratureEntry(
+        key="qpe",
+        algorithm="Quantum Phase Estimation",
+        problem="estimate the eigenphase theta of U|psi>=e^{2pi i theta}|psi> "
+                "to m bits (frequency/energy eigenvalue readout)",
+        published_cost="O(m^2) gates + O(1/eps) U-evaluations for m-bit precision",
+        lower_bound="Theta(1/eps) queries to U for precision eps (phase-estimation bound)",
+        status="optimal",
+        source="Kitaev, arXiv:quant-ph/9511026 (1995); Cleve et al., Proc. R. Soc. A 454 (1998)",
+    ),
     "aqft": LiteratureEntry(
         key="aqft",
         algorithm="Approximate QFT",
