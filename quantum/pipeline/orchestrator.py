@@ -406,7 +406,7 @@ def _proposer_for_plan(plan: Any, mods: dict[str, Any],
 def step_generate(run_id: str, *, plan_model: dict[str, Any],
                   max_rounds: int = 12) -> dict[str, Any]:
     mods = _import_qac()
-    key = plan_model.get("key", "")
+    key = plan_model.get("key") or ""
     if key == "qft" or key.startswith("qft/"):
         # qft family: search_aqft does the generation on its own
         n = plan_model.get("params", {}).get("n_bits", 4)
@@ -496,7 +496,7 @@ def step_generate(run_id: str, *, plan_model: dict[str, Any],
 def step_optimize(run_id: str, *, plan_model: dict[str, Any],
                   generate: dict[str, Any]) -> dict[str, Any]:
     mods = _import_qac()
-    key = plan_model.get("key", "")
+    key = plan_model.get("key", "") or ""
     if key == "qft" or key.startswith("qft/"):
         n = plan_model.get("params", {}).get("n_bits", 4)
         res = mods["qft"]["search_aqft"](n, tolerance=1e-2)
@@ -558,7 +558,7 @@ def step_code(run_id: str, *, plan_model: dict[str, Any],
               generate: dict[str, Any], optimize: dict[str, Any],
               check_local: bool = True) -> dict[str, Any]:
     mods = _import_qac()
-    key = plan_model.get("key", "")
+    key = plan_model.get("key", "") or ""
     qasm_text: str | None = None
     expected: Any = None
     if key == "qft" or key.startswith("qft/"):

@@ -864,10 +864,12 @@ async function runPlStep(n){
   try{const r=await api('/api/pipeline/step',b);const res=r.result||{};
     if(r.error){throw new Error(r.error)}
     const rid=res.run_id||_plRunId;_plRunId=rid;
-    // refresh the per-step status strip from prior steps + current
-    $('#plMeta').innerHTML=`<span class="chip silent">run: ${esc(rid||'—')}</span>
-      <span class="chip silent">step ${n}: ${esc(PL_STEPS[n-1])} done</span>`;
-    $('#plLog').textContent=JSON.stringify(res,null,2);
+    // Render the whole run's accumulated chips (prior steps + current) so
+    // per-step mode shows the same PASS/FAIL progress as one-click mode.
+    const arts=res.artifacts||res.result||{};
+    plRender(rid,arts);
+    const done=Object.keys(arts||{}).filter(s=>arts[s]&&!arts[s].error).length;
+    $('#plLog').textContent=`step ${n}/${PL_STEPS.length} (${PL_STEPS[n-1]}) done — ${done}/${PL_STEPS.length} steps PASS\n`+JSON.stringify(res,null,2);
     toast(`step ${n} (${PL_STEPS[n-1]}) done`);
   }catch(e){toast('step failed: '+e.message,true);$('#plLog').textContent='error: '+e.message}
   _busyBtn($(`#plStepBtns button[data-step="${n}"]`),false);

@@ -90,15 +90,22 @@ def op_pipeline_step(n: int, run_id: str, problem=None, params=None,
     """Run ONE pipeline step (1-indexed, shared core logic:
     quantum/pipeline/orchestrator.run_step). Reads prior steps from
     runs/<run_id>/. When run_id is empty (first step), mint a fresh run so
-    later steps can chain on the returned run_id."""
+    later steps can chain on the returned run_id. Returns the accumulated
+    artifacts map so the UI can render the whole run in per-step mode."""
     import quantum.pipeline.orchestrator as po
     if not run_id:
         run_id = po.new_run()
     res = po.run_step(int(n), run_id, problem=problem, params=params,
                       template=template, max_rounds=int(max_rounds or 12))
+    artifacts = {}
+    for s in po.STEPS:
+        a = po.load_step(run_id, s)
+        if a:
+            artifacts[s] = a
     res["run_id"] = run_id
     res["step"] = int(n)
-    return {"rc": 0, "result": res, "run_id": run_id}
+    return {"rc": 0, "result": res, "run_id": run_id,
+            "artifacts": artifacts}
 
 
 def op_pipeline_report(run_id: str, out_path=None) -> dict:
