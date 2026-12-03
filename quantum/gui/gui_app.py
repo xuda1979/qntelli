@@ -377,6 +377,38 @@ class HarnessAPI:
         except Exception as e:
             return {"rc": 1, "error": f"qas failed: {e}"}
 
+    # ---- quantum-algorithm pipeline (dual mode) ---------------------------
+    # Shared core logic is quantum/pipeline/orchestrator (STEPS + run_full/
+    # run_step). Both UI modes hit the same worker ops; full-auto runs all 5
+    # steps in one call, per-step runs exactly one. The live Kunlun call inside
+    # step_simulate happens in the crash-isolated worker subprocess.
+    def pipeline_run(self, **kwargs):
+        return self._worker_pipeline("pipeline_full", kwargs)
+
+    def pipeline_step(self, **kwargs):
+        return self._worker_pipeline("pipeline_step", kwargs)
+
+    def _worker_pipeline(self, op, args, timeout=1800):
+        try:
+            payload = json.dumps({"op": op, "args": args})
+            p = subprocess.run([PY, str(HERE / "worker.py")], input=payload,
+                               capture_output=True, text=True, timeout=timeout)
+            if p.returncode != 0:
+                return {"rc": p.returncode,
+                        "error": (p.stderr or p.stdout)[-800:]}
+            data = json.loads(p.stdout or "{}")
+            if not data.get("ok"):
+                return {"rc": 1, "error": data.get("error", "worker error")}
+            # Worker op payloads are {"rc":0, ...op-specific keys} already.
+            # Return the whole payload flat (pipeline_full: run_id/artifacts;
+            # pipeline_step: result/run_id) so _run_blocking's {"ok":..,"result":
+            # ..} wrap leaves run_id/artifacts at the level the frontend reads.
+            return data["result"]
+        except subprocess.TimeoutExpired:
+            return {"rc": 1, "error": f"worker timed out after {timeout}s"}
+        except Exception as e:
+            return {"rc": 1, "error": f"pipeline failed: {e}"}
+
     # ---- hardware ---------------------------------------------------------
     def hardware_devices(self):
         try:
@@ -687,6 +719,28 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/qas/run":
             exp = body.get("experiment", "bell")
             self._run_blocking("qas", lambda: self.api.qas_run(exp))
+            return
+        if path == "/api/pipeline/run":
+            self._run_blocking(
+                "pipeline_run",
+                lambda: self.api.pipeline_run(
+                    problem=body.get("problem", ""),
+                    params=body.get("params"),
+                    template=body.get("template"),
+                    max_rounds=body.get("max_rounds", 12)),
+                timeout=1800)
+            return
+        if path == "/api/pipeline/step":
+            self._run_blocking(
+                "pipeline_step",
+                lambda: self.api.pipeline_step(
+                    step=body.get("step", 1),
+                    run_id=body.get("run_id", ""),
+                    problem=body.get("problem"),
+                    params=body.get("params"),
+                    template=body.get("template"),
+                    max_rounds=body.get("max_rounds", 12)),
+                timeout=1800)
             return
         if path == "/api/tests/run":
             include_live = bool(body.get("live", False))

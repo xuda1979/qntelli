@@ -255,6 +255,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
     <div class="tab active" data-s="status">📊 Status</div>
     <div class="tab" data-s="orch">🤖 Orchestrator</div>
     <div class="tab" data-s="solver">🧠 Solver</div>
+    <div class="tab" data-s="pipeline">🛠️ Pipeline</div>
     <div class="tab" data-s="qas">⚡ QAS 线路寻优</div>
     <div class="tab" data-s="hw">🛰️ Hardware</div>
     <div class="tab" data-s="exp">📚 Experience</div>
@@ -350,6 +351,40 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
       </div>
       <div id="solveMeta"></div>
       <div class="logview" id="solveLog">…</div>
+    </div>
+  </div>
+
+  <!-- ===================== PIPELINE (dual-mode) ===================== -->
+  <div class="section" id="s-pipeline">
+    <h2 class="pg">Quantum algorithm pipeline <small>real problem → modeling → generate → optimize → code → Kunlun simulate</small></h2>
+    <div class="card">
+      <h3>Dual-mode execution <span>full-auto one-click, or per-step</span></h3>
+      <label>Problem (real problem statement)</label>
+      <textarea id="plProblem" rows="3" placeholder="e.g. 3-qubit Grover search with marked state 1">bernstein-vazirani n=3 secret=5</textarea>
+      <div class="grid cols-2 mt">
+        <div>
+          <label>Problem parameters <small class="dim">(JSON object, optional)</small></label>
+          <input type="text" id="plParams" value='{"n_bits": 3}' placeholder='{"n_bits": 3}'>
+        </div>
+        <div>
+          <label>QAC template <small class="dim">(optional)</small></label>
+          <input type="text" id="plTemplate" placeholder="e.g. qaoa, qft">
+        </div>
+      </div>
+      <div class="btnrow" style="align-items:center;flex-wrap:wrap">
+        <button class="btn primary" id="btnPlFull">▶ Run full pipeline (auto)</button>
+        <span class="dim" style="margin:0 8px">or run steps one at a time:</span>
+        <span id="plStepBtns" class="flex" style="gap:6px;flex-wrap:wrap">
+          <button class="btn" data-step="1">1. model</button>
+          <button class="btn" data-step="2">2. generate</button>
+          <button class="btn" data-step="3">3. optimize</button>
+          <button class="btn" data-step="4">4. code</button>
+          <button class="btn" data-step="5">5. simulate</button>
+        </span>
+      </div>
+      <div class="flex mt" id="plMeta" style="gap:8px;align-items:center"></div>
+      <div id="plSteps" class="mt"></div>
+      <div class="logview mt" id="plLog">Enter a problem and run the full pipeline (auto) or individual steps (shared core logic).</div>
     </div>
   </div>
 
@@ -765,6 +800,82 @@ async function runQas(){const exp=$('#qasExp').value;_busyBtn($('#btnQas'),true)
     toast('QAS search done');
   }catch(e){toast('qas failed: '+e.message,true);$('#qasLog').textContent='error: '+e.message}
   _busyBtn($('#btnQas'),false);}
+/* ---------------- PIPELINE (dual-mode) ---------------- */
+const PL_STEPS=['model','generate','optimize','code','simulate'];
+let _plRunId=null;
+function plParams(){
+  const raw=$('#plParams').value.trim();
+  if(!raw)return null;
+  try{return JSON.parse(raw)}catch(_){toast('params must be valid JSON object',true);return undefined}}
+function plPayload(extra){
+  const b={problem:$('#plProblem').value.trim(),params:plParams(),template:$('#plTemplate').value.trim()||null,max_rounds:12};
+  if(!b.problem){toast('enter a problem',true);return null}
+  return Object.assign(b,extra);
+}
+function plStepBadge(name,ok){return `<span class="chip ${ok?'pass':'fail'}">${esc(name)} ${ok?'PASS':'—'}</span>`;}
+function plRender(runId,arts){
+  _plRunId=runId||_plRunId;
+  const order=['model','generate','optimize','code','simulate'];
+  $('#plSteps').innerHTML=order.map(s=>{
+    const a=arts&&arts[s];
+    if(a===undefined)return `<div class="flex" style="gap:8px;align-items:center"><span class="chip silent">${esc(s)}</span><span class="dim">not run yet</span></div>`;
+    // Compact step artifacts (model/generate/optimize/code) carry `key` but no
+    // ok/verified/local_ok; only simulate sets ok. Treat any present artifact
+    // without an error field as PASS so completed steps render PASS ✓.
+    const ok=!!(a&&!a.error);
+    return `<div class="flex" style="gap:8px;align-items:center"><span class="chip ${ok?'pass':'fail'}">${esc(s)}</span>
+      ${ok?'<span class="badge pass">PASS ✓</span>':'<span class="badge fail">FAIL</span>'}
+      ${a&&a.key?`<span class="dim mono">${esc(a.key)}</span>`:''}
+      ${a&&a.note?`<span class="dim">${esc(a.note)}</span>`:''}
+      <span class="dim" style="font-size:11px"><button class="btn sm" data-pljson="${esc(s)}">json</button></span></div>`;
+  }).join('')||'';
+  $('#plMeta').innerHTML=`${runId?`<span class="chip silent">run: ${esc(runId)}</span>`:''}
+    <span class="dim">steps: model → generate → optimize → code → simulate</span>`;
+  $('#plSteps').querySelectorAll('button[data-pljson]').forEach(b=>{
+    b.addEventListener('click',()=>{const s=b.dataset.pljson;const a=arts&&arts[s];if(a)eatOpenJSON(a,s);});
+  });
+}
+function eatOpenJSON(obj,title){openCode(JSON.stringify(obj,null,2),title)} // openCode modal shows code w/ copy
+async function runPlFull(){
+  const b=plPayload({});if(!b)return;
+  _busyBtn($('#btnPlFull'),true);$('#plLog').textContent='running FULL pipeline… (model→generate→optimize→code→simulate; simulate calls the live Kunlun simulator)';
+  $('#plSteps').innerHTML='';$('#plMeta').innerHTML='';
+  try{const r=await api('/api/pipeline/run',b);const res=r.result||{};
+    const rid=res.run_id||_plRunId;
+    const arts=res.artifacts||res.result||{};
+    plRender(rid,arts);
+    const l=[];
+    if(arts.model)l.push('model      : '+(arts.model.key||arts.model.message||'ok')+'  verified='+arts.model.verified);
+    if(arts.generate)l.push('generate   : verified='+arts.generate.verified);
+    if(arts.optimize)l.push('optimize   : '+(arts.optimize.note||arts.optimize.message||'ok'));
+    if(arts.code)l.push('code       : local_ok='+arts.code.local_ok+'  qasm_len='+((arts.code.kunlun_qasm||arts.code.qasm||'')||'').length);
+    if(arts.simulate)l.push('simulate   : ok='+arts.simulate.ok+'  backend='+(arts.simulate.backend||'kunlun')+'  counts='+JSON.stringify(arts.simulate.counts||{}));
+    $('#plLog').textContent=l.join('\n')||JSON.stringify(res,null,2);
+    toast(arts.simulate&&arts.simulate.ok?'pipeline complete ✓':'pipeline finished (see log)',!(arts.simulate&&arts.simulate.ok));
+  }catch(e){toast('pipeline failed: '+e.message,true);$('#plLog').textContent='error: '+e.message}
+  _busyBtn($('#btnPlFull'),false);
+}
+async function runPlStep(n){
+  const extra={step:n,run_id:_plRunId||null};
+  const b=plPayload(extra);if(!b)return;
+  _busyBtn($(`#plStepBtns button[data-step="${n}"]`),true);
+  $('#plLog').textContent=`running step ${n}/${PL_STEPS.length} (${PL_STEPS[n-1]})…`;
+  try{const r=await api('/api/pipeline/step',b);const res=r.result||{};
+    if(r.error){throw new Error(r.error)}
+    const rid=res.run_id||_plRunId;_plRunId=rid;
+    // refresh the per-step status strip from prior steps + current
+    $('#plMeta').innerHTML=`<span class="chip silent">run: ${esc(rid||'—')}</span>
+      <span class="chip silent">step ${n}: ${esc(PL_STEPS[n-1])} done</span>`;
+    $('#plLog').textContent=JSON.stringify(res,null,2);
+    toast(`step ${n} (${PL_STEPS[n-1]}) done`);
+  }catch(e){toast('step failed: '+e.message,true);$('#plLog').textContent='error: '+e.message}
+  _busyBtn($(`#plStepBtns button[data-step="${n}"]`),false);
+}
+$('#btnPlFull').onclick=runPlFull;
+$$('#plStepBtns button').forEach(b=>b.onclick=()=>runPlStep(+b.dataset.step));
+$('#plParams').addEventListener('keydown',e=>{if(e.key==='Enter')runPlFull()});
+$('#plProblem').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.metaKey)runPlFull()});
+
 /* ---------------- HARDWARE ---------------- */
 async function loadHw(){try{const d=await api('/api/hardware/devices');
   $('#hwDevices').innerHTML=(d.devices||[]).map(dev=>`

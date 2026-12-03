@@ -12,6 +12,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 QUANTUM = HERE.parent
+ROOT = QUANTUM.parent  # project root, so `import quantum.pipeline...` works
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(QUANTUM))
 
 # Ensure the model-endpoint env (base URL + API key) is populated exactly like
@@ -70,6 +72,35 @@ def op_solve(question: str, online: bool) -> dict:
     return {"rc": 0, "result": res}
 
 
+def op_pipeline_full(problem: str, params=None, template=None,
+                     max_rounds: int = 12) -> dict:
+    """Run the full quantum-algorithm pipeline (model -> generate -> optimize ->
+    code -> simulate) in one shot. Executed in this isolated subprocess so a
+    crash in generated-code simulation (qiskit Aer) can never take down the GUI
+    server. The live Kunlun call happens inside step_simulate (crash-isolated
+    here). Shared core logic: quantum/pipeline/orchestrator.run_full."""
+    import quantum.pipeline.orchestrator as po
+    rid, artifacts = po.run_full(problem, params=params, template=template,
+                                 max_rounds=int(max_rounds or 12))
+    return {"rc": 0, "run_id": rid, "artifacts": artifacts}
+
+
+def op_pipeline_step(n: int, run_id: str, problem=None, params=None,
+                     template=None, max_rounds: int = 12) -> dict:
+    """Run ONE pipeline step (1-indexed, shared core logic:
+    quantum/pipeline/orchestrator.run_step). Reads prior steps from
+    runs/<run_id>/. When run_id is empty (first step), mint a fresh run so
+    later steps can chain on the returned run_id."""
+    import quantum.pipeline.orchestrator as po
+    if not run_id:
+        run_id = po.new_run()
+    res = po.run_step(int(n), run_id, problem=problem, params=params,
+                      template=template, max_rounds=int(max_rounds or 12))
+    res["run_id"] = run_id
+    res["step"] = int(n)
+    return {"rc": 0, "result": res, "run_id": run_id}
+
+
 def main():
     payload = json.loads(sys.stdin.read() or "{}")
     op = payload.get("op")
@@ -80,6 +111,17 @@ def main():
         elif op == "solve":
             out = op_solve(args.get("question", ""),
                            bool(args.get("online", False)))
+        elif op == "pipeline_full":
+            out = op_pipeline_full(args.get("problem", ""),
+                                   params=args.get("params"),
+                                   template=args.get("template"),
+                                   max_rounds=int(args.get("max_rounds", 12)))
+        elif op == "pipeline_step":
+            out = op_pipeline_step(args.get("step"), args.get("run_id", ""),
+                                   problem=args.get("problem"),
+                                   params=args.get("params"),
+                                   template=args.get("template"),
+                                   max_rounds=int(args.get("max_rounds", 12)))
         else:
             out = {"rc": 1, "error": "unknown op " + str(op)}
         print(json.dumps({"ok": True, "result": out}))
