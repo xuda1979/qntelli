@@ -812,8 +812,19 @@ def _verify_counts(counts: dict[str, int], token: str, expected: dict[str, Any],
         p0 = sum(v for k, v in counts.items() if int(k, 2) == 0) / max(1, sum(counts.values()))
         return p0 > 0.5
     if token == "balanced":
-        p0 = sum(v for k, v in counts.items() if int(k, 2) == 0) / max(1, sum(counts.values()))
-        return p0 <= 0.5
+        # DJ balanced => P(input register = 0^n) = 0, so a correct readback is
+        # concentrated on a *nonzero* basis state (TVD from uniform ~= 0.875).
+        # A dead/decoupled circuit reads back uniform, whose p0 = 1/2^n would
+        # wrongly satisfy the old ``p0 <= 0.5`` test.  Require both: 0^n barely
+        # populated AND the distribution far from uniform (a partially-mixed
+        # or uniform readback is rejected).
+        total = sum(counts.values())
+        if total == 0 or n_bits <= 0:
+            return False
+        p0 = sum(v for k, v in counts.items() if int(k, 2) == 0) / total
+        dim = 1 << n_bits
+        tvd = 0.5 * sum(abs(v / total - 1.0 / dim) for v in counts.values())
+        return p0 <= 0.15 and tvd >= 0.4
     if token == "qft-phase":
         # QFT applied to |0...0> yields the uniform superposition over all
         # 2^n basis states.  Verify that analytic target from the readback:
