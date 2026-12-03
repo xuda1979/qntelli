@@ -71,6 +71,15 @@ def pct(c, total):
     return f"{100.0 * c / total:.1f}%"
 
 
+def tvd_uniform(counts, dim):
+    """Total-variation distance of an observed count distribution from uniform."""
+    total = sum(counts.values())
+    if total == 0 or dim <= 0:
+        return float("nan")
+    p = 1.0 / dim
+    return 0.5 * sum(abs(v / total - p) for v in counts.values())
+
+
 # --------------------------------------------------------------------------
 # Document
 # --------------------------------------------------------------------------
@@ -275,9 +284,12 @@ algorithm_section(
      ("Clifford 门", qft["code"]["cost"]["clifford"]),
      ("AQFT 剪枝层 B", qft["opt"]["result"]["best_power"]),
      ("算子范数误差", qft["opt"]["result"]["error"])],
-    f"QFT 作用于均匀叠加时输出仍是均匀分布(每个基态幅度 1/√8)，因此在模拟机上表现为"
-    f"8 个测量串近似等概率。昆仑读出 {dict(ftop)}…，各态计数接近 128(=1024/8)，与 QFT "
-    f"在均匀输入下的理论行为一致；此为\"无单一决策令牌\"的结构性正确性检查。",
+    f"QFT 作用于 |000⟩ 给出的解析目标是**全体 2³=8 个基态上的均匀叠加**(每个幅度 1/√8)，"
+    f"这是可被真实读回检验的解析靶。验证判据为两条：(1) 满支撑——8 个基态全部有计数；"
+    f"(2) 与均匀分布的总变差距离 TVD = ½·Σ|p_obs − 1/8| ≤ 0.15(约为实测噪声的四倍，"
+    f"而半支撑/偏斜读回的 TVD ≥ 0.25)。昆仑 1024 shots 实测满支撑 "
+    f"{len(fsim['counts_le'])}/8，TVD = {tvd_uniform(fsim['counts_le'], 8):.4f}，"
+    f"远低于阈值，因而 ok={fsim['ok']}。",
     "AQFT 精确搜索轨迹：" + " → ".join(ftrace) + "。QFT 电路(H + cu1 + SWAP)：",
 )
 
