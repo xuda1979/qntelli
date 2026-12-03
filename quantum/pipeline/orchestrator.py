@@ -819,6 +819,19 @@ def run_step(n: int, run_id: str, *, problem: str | None = None,
         raise ValueError(f"step index {n} out of range 1..{len(STEPS)}")
     run_dir(run_id)
     step = STEPS[n - 1]
+    # Sequential-chain guard: every step depends on the previously saved
+    # artifact. Running steps out of order was a silent-failure sink: step
+    # generate reads plan_model["problem"] (raw KeyError on a fresh run),
+    # and step optimize's fixed-instance fallback on an empty plan_model
+    # SAVED A GARBAGE ARTIFACT ({key:'', metric:None}) that the per-step UI
+    # then rendered as PASS before step code crashed on family ''. Both UI
+    # modes share this entry point, so the guard fixes 一键全自动 / 逐步执行 /
+    # CLI at once.
+    if n > 1 and not load_step(run_id, STEPS[n - 2]):
+        raise ValueError(
+            f"step {n} ({step}) requires step {n - 1} ({STEPS[n - 2]}) to have "
+            f"run first in run {run_id!r} — run the prior step, or use "
+            f"一键全自动 (pipeline_full) which runs the whole chain")
 
     def prev(name: str) -> dict[str, Any]:
         return load_step(run_id, name)

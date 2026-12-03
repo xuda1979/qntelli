@@ -24,6 +24,7 @@ state_log.jsonl*
 quantum/experience/*.jsonl
 quantum/hardware/jobs.jsonl
 quantum/experience/*.json
+quantum/pipeline/runs/
 
 # ---- OS / editor ----
 .DS_Store
