@@ -1,0 +1,233 @@
+[
+  {
+    "method": "nl_paboost_nn",
+    "split": "development",
+    "frames": 10,
+    "ibo_db": 6.0,
+    "sigma_phi": 0.003,
+    "wall_seconds": 6.09,
+    "mean_candidate_ber": 0.10012212085921325,
+    "mean_lmmse_ber": 0.10056207945134576,
+    "points_beaten": 7,
+    "target_met": true,
+    "per_snr": [
+      {
+        "ebn0_db": 0,
+        "payload_bits": 706560,
+        "candidate_errors": 140628,
+        "lmmse_errors": 140629,
+        "candidate_ber": 0.1990319293478261,
+        "lmmse_ber": 0.1990333446557971,
+        "strict_win": true
+      },
+      {
+        "ebn0_db": 5,
+        "payload_bits": 706560,
+        "candidate_errors": 101628,
+        "lmmse_errors": 101630,
+        "candidate_ber": 0.14383491847826088,
+        "lmmse_ber": 0.1438377490942029,
+        "strict_win": true
+      },
+      {
+        "ebn0_db": 10,
+        "payload_bits": 706560,
+        "candidate_errors": 72773,
+        "lmmse_errors": 72821,
+        "candidate_ber": 0.10299620697463768,
+        "lmmse_ber": 0.10306414175724637,
+        "strict_win": true
+      },
+      {
+        "ebn0_db": 15,
+        "payload_bits": 706560,
+        "candidate_errors": 54705,
+        "lmmse_errors": 54836,
+        "candidate_ber": 0.07742442255434782,
+        "lmmse_ber": 0.07760982789855073,
+        "strict_win": true
+      },
+      {
+        "ebn0_db": 20,
+        "payload_bits": 706560,
+        "candidate_errors": 45277,
+        "lmmse_errors": 45577,
+        "candidate_ber": 0.06408089900362318,
+        "lmmse_ber": 0.06450549139492753,
+        "strict_win": true
+      },
+      {
+        "ebn0_db": 25,
+        "payload_bits": 706560,
+        "candidate_errors": 40981,
+        "lmmse_errors": 41578,
+        "candidate_ber": 0.05800073596014493,
+        "lmmse_ber": 0.05884567481884058,
+        "strict_win": true
+      },
+      {
+        "ebn0_db": 30,
+        "payload_bits": 706560,
+        "candidate_errors": 39204,
+        "lmmse_errors": 40301,
+        "candidate_ber": 0.05548573369565218,
+        "lmmse_ber": 0.05703832653985507,
+        "strict_win": true
+      }
+    ]
+  },
+  {
+    "method": "nl_sliced_top4",
+    "split": "development",
+    "frames": 10,
+    "ibo_db": 6.0,
+    "sigma_phi": 0.003,
+    "wall_seconds": 28.13,
+    "mean_candidate_ber": 0.11941155538302277,
+    "mean_lmmse_ber": 0.10056207945134576,
+    "points_beaten": 0,
+    "target_met": false,
+    "per_snr": [
+      {
+        "ebn0_db": 0,
+        "payload_bits": 706560,
+        "candidate_errors": 143397,
+        "lmmse_errors": 140629,
+        "candidate_ber": 0.20295091711956523,
+        "lmmse_ber": 0.1990333446557971,
+        "strict_win": false
+      },
+      {
+        "ebn0_db": 5,
+        "payload_bits": 706560,
+        "candidate_errors": 105981,
+        "lmmse_errors": 101630,
+        "candidate_ber": 0.14999575407608695,
+        "lmmse_ber": 0.1438377490942029,
+        "strict_win": false
+      },
+      {
+        "ebn0_db": 10,
+        "payload_bits": 706560,
+        "candidate_errors": 82091,
+        "lmmse_errors": 72821,
+        "candidate_ber": 0.11618404664855073,
+        "lmmse_ber": 0.10306414175724637,
+        "strict_win": false
+      },
+      {
+        "ebn0_db": 15,
+        "payload_bits": 706560,
+        "candidate_errors": 70744,
+        "lmmse_errors": 54836,
+        "candidate_ber": 0.10012454710144927,
+        "lmmse_ber": 0.07760982789855073,
+        "strict_win": false
+      },
+      {
+        "ebn0_db": 20,
+        "payload_bits": 706560,
+        "candidate_errors": 65219,
+        "lmmse_errors": 45577,
+        "candidate_ber": 0.0923049705615942,
+        "lmmse_ber": 0.06450549139492753,
+        "strict_win": false
+      },
+      {
+        "ebn0_db": 25,
+        "payload_bits": 706560,
+        "candidate_errors": 62438,
+        "lmmse_errors": 41578,
+        "candidate_ber": 0.0883689990942029,
+        "lmmse_ber": 0.05884567481884058,
+        "strict_win": false
+      },
+      {
+        "ebn0_db": 30,
+        "payload_bits": 706560,
+        "candidate_errors": 60730,
+        "lmmse_errors": 40301,
+        "candidate_ber": 0.08595165307971014,
+        "lmmse_ber": 0.05703832653985507,
+        "strict_win": false
+      }
+    ]
+  },
+  {
+    "method": "nl_qrc_top4",
+    "split": "development",
+    "frames": 10,
+    "ibo_db": 6.0,
+    "sigma_phi": 0.003,
+    "wall_seconds": 112.05,
+    "mean_candidate_ber": 0.11930095917443063,
+    "mean_lmmse_ber": 0.10056207945134576,
+    "points_beaten": 0,
+    "target_met": false,
+    "per_snr": [
+      {
+        "ebn0_db": 0,
+        "payload_bits": 706560,
+        "candidate_errors": 143772,
+        "lmmse_errors": 140629,
+        "candidate_ber": 0.20348165760869566,
+        "lmmse_ber": 0.1990333446557971,
+        "strict_win": false
+      },
+      {
+        "ebn0_db": 5,
+        "payload_bits": 706560,
+        "candidate_errors": 106078,
+        "lmmse_errors": 101630,
+        "candidate_ber": 0.15013303894927535,
+        "lmmse_ber": 0.1438377490942029,
+        "strict_win": false
+      },
+      {
+        "ebn0_db": 10,
+        "payload_bits": 706560,
+        "candidate_errors": 82043,
+        "lmmse_errors": 72821,
+        "candidate_ber": 0.11611611186594203,
+        "lmmse_ber": 0.10306414175724637,
+        "strict_win": false
+      },
+      {
+        "ebn0_db": 15,
+        "payload_bits": 706560,
+        "candidate_errors": 70396,
+        "lmmse_errors": 54836,
+        "candidate_ber": 0.09963201992753623,
+        "lmmse_ber": 0.07760982789855073,
+        "strict_win": false
+      },
+      {
+        "ebn0_db": 20,
+        "payload_bits": 706560,
+        "candidate_errors": 64929,
+        "lmmse_errors": 45577,
+        "candidate_ber": 0.09189453125,
+        "lmmse_ber": 0.06450549139492753,
+        "strict_win": false
+      },
+      {
+        "ebn0_db": 25,
+        "payload_bits": 706560,
+        "candidate_errors": 62321,
+        "lmmse_errors": 41578,
+        "candidate_ber": 0.0882034080615942,
+        "lmmse_ber": 0.05884567481884058,
+        "strict_win": false
+      },
+      {
+        "ebn0_db": 30,
+        "payload_bits": 706560,
+        "candidate_errors": 60514,
+        "lmmse_errors": 40301,
+        "candidate_ber": 0.08564594655797102,
+        "lmmse_ber": 0.05703832653985507,
+        "strict_win": false
+      }
+    ]
+  }
+]

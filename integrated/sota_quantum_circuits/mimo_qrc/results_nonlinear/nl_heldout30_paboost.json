@@ -1,0 +1,79 @@
+[
+  {
+    "method": "nl_paboost_nn",
+    "split": "heldout",
+    "frames": 30,
+    "ibo_db": 6.0,
+    "sigma_phi": 0.003,
+    "wall_seconds": 21.91,
+    "mean_candidate_ber": 0.09135334444013113,
+    "mean_lmmse_ber": 0.09215872207125604,
+    "points_beaten": 7,
+    "target_met": true,
+    "per_snr": [
+      {
+        "ebn0_db": 0,
+        "payload_bits": 2119680,
+        "candidate_errors": 398450,
+        "lmmse_errors": 398453,
+        "candidate_ber": 0.18797648701690822,
+        "lmmse_ber": 0.18797790232487924,
+        "strict_win": true
+      },
+      {
+        "ebn0_db": 5,
+        "payload_bits": 2119680,
+        "candidate_errors": 278111,
+        "lmmse_errors": 278133,
+        "candidate_ber": 0.13120423837560385,
+        "lmmse_ber": 0.13121461730072465,
+        "strict_win": true
+      },
+      {
+        "ebn0_db": 10,
+        "payload_bits": 2119680,
+        "candidate_errors": 194171,
+        "lmmse_errors": 194209,
+        "candidate_ber": 0.09160392134661836,
+        "lmmse_ber": 0.09162184858091788,
+        "strict_win": true
+      },
+      {
+        "ebn0_db": 15,
+        "payload_bits": 2119680,
+        "candidate_errors": 145310,
+        "lmmse_errors": 145718,
+        "candidate_ber": 0.06855280042270531,
+        "lmmse_ber": 0.06874528230676329,
+        "strict_win": true
+      },
+      {
+        "ebn0_db": 20,
+        "payload_bits": 2119680,
+        "candidate_errors": 121334,
+        "lmmse_errors": 123167,
+        "candidate_ber": 0.05724165911835749,
+        "lmmse_ber": 0.058106412288647345,
+        "strict_win": true
+      },
+      {
+        "ebn0_db": 25,
+        "payload_bits": 2119680,
+        "candidate_errors": 110602,
+        "lmmse_errors": 114169,
+        "candidate_ber": 0.05217863073671498,
+        "lmmse_ber": 0.05386143191425121,
+        "strict_win": true
+      },
+      {
+        "ebn0_db": 30,
+        "payload_bits": 2119680,
+        "candidate_errors": 107501,
+        "lmmse_errors": 113580,
+        "candidate_ber": 0.05071567406400966,
+        "lmmse_ber": 0.053583559782608696,
+        "strict_win": true
+      }
+    ]
+  }
+]
