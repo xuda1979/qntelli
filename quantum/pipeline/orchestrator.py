@@ -611,6 +611,8 @@ def step_optimize(run_id: str, *, plan_model: dict[str, Any],
         "metric": c.get("metric"),
         "best_candidate": c.get("best_candidate", ""),
         "speedup": c.get("speedup"),
+        "literature_status": c.get("literature_status", "unassessed"),
+        "valuable": c.get("valuable", False),
         "note": "fixed-instance families verified optimal for their size set",
     }
 
