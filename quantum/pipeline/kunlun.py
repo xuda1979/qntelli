@@ -187,11 +187,37 @@ def run_qasm(qasm_text: str, *, timeout: float = 120.0,
 
 
 def counts_of(result: dict) -> dict[str, int]:
-    """Extract the canonical bitstring->count map from a run_qasm result."""
+    """Extract the raw bitstring->count map from a run_qasm result.
+
+    IMPORTANT (endianness contract): the Kunlun backend reports count keys with
+    the CREST bits REVERSED relative to the OpenQASM ``creg`` order — i.e. key
+    k must be read little-endian, ``int(k[::-1], 2)`` equals the creg value.
+    ``canonical_counts`` returns the interpretation-oriented view.
+    """
     counts = result.get("counts")
     if isinstance(counts, dict):
         return {str(k): int(v) for k, v in counts.items()}
     return {}
+
+
+def canonical_counts(counts: dict[str, int]) -> tuple[dict[str, int], dict[str, int]]:
+    """Return (raw, little_endian) views of a counts dict.
+
+    Kunlun keys are bit-reversed (see ``counts_of``): the raw key ``110010``
+    means the classical register read ``010011`` (creg bit 0 = LSB).  This
+    helper makes the interpretation explicit so callers never re-derive the
+    reversal ad hoc.  Keys shorter than the longest key are left-padded for a
+    uniform register width.
+    """
+    if not counts:
+        return {}, {}
+    width = max(len(k) for k in counts)
+    le: dict[str, int] = {}
+    for k, v in counts.items():
+        pad = k.rjust(width, "0")
+        key_le = pad[::-1]
+        le[key_le] = le.get(key_le, 0) + v
+    return dict(counts), le
 
 
 # ----------------------------------------------------------------------------

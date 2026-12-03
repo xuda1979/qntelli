@@ -101,6 +101,15 @@ def op_pipeline_step(n: int, run_id: str, problem=None, params=None,
     return {"rc": 0, "result": res, "run_id": run_id}
 
 
+def op_pipeline_report(run_id: str, out_path=None) -> dict:
+    """Render the operator-approved Chinese case-study .docx for a finished
+    pipeline run (quantum/report_gen.generate_run_report). Purely local (docx
+    via python-docx); crash-isolated here like the other heavy ops."""
+    from quantum.report_gen import generate_run_report
+    path = generate_run_report(run_id, out_path)
+    return {"rc": 0, "run_id": run_id, "report": path}
+
+
 def main():
     payload = json.loads(sys.stdin.read() or "{}")
     op = payload.get("op")
@@ -122,6 +131,9 @@ def main():
                                    params=args.get("params"),
                                    template=args.get("template"),
                                    max_rounds=int(args.get("max_rounds", 12)))
+        elif op == "pipeline_report":
+            out = op_pipeline_report(args.get("run_id", ""),
+                                     out_path=args.get("out_path"))
         else:
             out = {"rc": 1, "error": "unknown op " + str(op)}
         print(json.dumps({"ok": True, "result": out}))

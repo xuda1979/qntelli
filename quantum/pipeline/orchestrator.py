@@ -766,8 +766,15 @@ def step_simulate(run_id: str, *, code: dict[str, Any]) -> dict[str, Any]:
     expected = code.get("expected", {})
     ok = _verify_counts(counts, expected.get("token"), expected,
                         expected.get("n_bits", 0))
+    # Record BOTH views of the counts so downstream consumers (reports, GUI)
+    # never re-derive the Kunlun bit-reversal ad hoc.  counts_le is the
+    # interpretation-oriented readback: key k' == creg value read little-endian.
+    raw, counts_le = kunlun.canonical_counts(counts)
     return {
-        "counts": {k: int(v) for k, v in counts.items()},
+        "counts": {k: int(v) for k, v in raw.items()},
+        "counts_le": {k: int(v) for k, v in counts_le.items()},
+        "best": (max(counts, key=counts.get) if counts else None),
+        "best_le": (max(counts_le, key=counts_le.get) if counts_le else None),
         "ok": ok,
         "expected": expected,
         "backend": "kunlun",

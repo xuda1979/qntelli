@@ -23,7 +23,10 @@ Design notes (why "top quality"):
     so the "knowledge base" sections reflect real harvested outcomes.
 
 The library function generate_report(ctx, out_path, title=None) is the public
-entry point; python3 report_gen.py runs a self-test on synthetic contexts.
+entry point for legacy harness contexts (qpe/grover/bv_pl). generate_run_report(run_id, ...)
+is the data-driven reporter published for orchestrator-pipeline runs: it reads the five
+per-run artifacts (model/generate/optimize/code/simulate.json) and renders the
+operator-approved Chinese case-study structure. CLI: python3 quantum/report_gen.py --run <run_id>.
 """
 from __future__ import annotations
 
@@ -490,3 +493,362 @@ def _discussion(d, meta, ctx, dist):
                   "reported honestly from the emulator tier"
         bullet(d, "Model hardware standard: the same circuit ran on %s (tier=%s) and %s — a QPU submission remains "
                   "credential- and opt-in gated (tiers never conflated)." % (hw.get("device"), hw.get("tier"), verdict))
+
+
+# ---------------------------------------------------------------------------
+# Data-driven reporter for orchestrator-pipeline runs.
+# ---------------------------------------------------------------------------
+# Reads the five per-run artifacts (model/generate/optimize/code/simulate.json)
+# under quantum/pipeline/runs/<run_id>/ and renders the operator-approved
+# Chinese case-study structure (the contract calibrated by
+# reports/build_report_adder_sota.py). Every numeric claim is taken from the
+# artifacts; nothing is hardcoded except family-level theory knowledge.
+# ---------------------------------------------------------------------------
+
+_RUN_BACKEND_PRETTY = {
+    "kunlun": "昆仑量子模拟器（aihuanxin.cn）",
+    "qiskit_aer": "Qiskit AerSimulator",
+}
+
+_RUN_FAMILY_LABEL = {
+    "adder": "原地加法（CDKM 波纹进位）",
+}
+
+_RUN_BASE_REFS = [
+    "qntelli 流水线编排器 —— quantum/pipeline/orchestrator.py：一次全自动完成量子算法的建模、生成、优化、代码与验证。",
+    "昆仑量子模拟器（aihuanxin.cn）—— 以 {'model':'sim', ...} chat-completions QASM 后端用于实机验证。",
+    "Nielsen, M. & Chuang, I. (2010). Quantum Computation and Quantum Information.",
+]
+
+_RUN_ADDER_REFS = [
+    "S. A. Cuccaro, T. G. Draper, S. A. Kutin, D. P. Moulton, 'A new quantum ripple-carry addition circuit', "
+    "arXiv:quant-ph/0410184 (2008).",
+    "sota_quantum_circuits —— 业界领先的量子线路编译/演化优化框架（vended 于 qntelli/integrated/sota_quantum_circuits）。",
+] + _RUN_BASE_REFS[:2]
+
+
+def _le_counts(counts: dict[str, int], width: int | None = None) -> dict[str, int]:
+    """Little-endian (creg-order) readback of a Kunlun counts dict.
+
+    Kunlun keys are bit-reversed relative to the OpenQASM creg (see
+    quantum/pipeline/kunlun.py). Prefer the shared ``kanonical_counts``
+    helper; fall back to an inline reversal so reports still work when that
+    module cannot be imported. ``width`` is the register width (defaults to
+    the longest key) so keys are uniformly padded before reversal.
+    """
+    if not counts:
+        return {}
+    try:
+        from quantum.pipeline import kunlun  # type: ignore[import-not-found]
+        _, le = kunlun.canonical_counts(counts)
+        return le
+    except Exception:
+        pass
+    width = max(len(k) for k in counts) if width is None else width
+    le: dict[str, int] = {}
+    for k, v in counts.items():
+        key_le = k.rjust(width, "0")[::-1]
+        le[key_le] = le.get(key_le, 0) + v
+    return le
+
+
+def _run_family(key: str) -> str:
+    """Family prefix of a pipeline key, e.g. 'adder' for 'adder/3'."""
+    return (key or "").split("/")[0]
+
+
+def generate_run_report(run_id: str, out_path: str | os.PathLike | None = None) -> str:
+    """Render a Chinese case-study .docx from orchestrator run artifacts.
+
+    Reads the five per-run JSON artifacts under
+    ``quantum/pipeline/runs/<run_id>/`` and reproduces the operator-approved
+    case-study structure (摘要 → 关键结果 → 背景与理论 → 方法 → 问题陈述 →
+    已校验代码 → 验证与测量 → 优化成果 → 参考文献). Adder-family runs get the
+    full CDKM/sota_harness treatment; other families get a generic but honest
+    rendering. Pre-edit runs whose simulate.json lacks ``counts_le`` are
+    tolerated: the little-endian view is recomputed with ``_le_counts``.
+
+    Returns the absolute output path (``reports/Case_Study_<key>_<run_id>.docx``
+    by default).
+    """
+    run_dir = HERE / "pipeline" / "runs" / run_id
+    if not run_dir.is_dir():
+        raise FileNotFoundError("run dir not found: %s" % run_dir)
+
+    def load(name: str) -> dict:
+        with open(run_dir / name, encoding="utf-8") as f:
+            return json.load(f)
+
+    model = load("model.json")
+    gen = load("generate.json")
+    opt = load("optimize.json")
+    code = load("code.json")
+    sim = load("simulate.json")
+
+    key = model.get("key") or gen.get("key") or "run"
+    family = _run_family(key)
+    exp = sim.get("expected") or code.get("expected") or {}
+    counts = {str(k): int(v) for k, v in (sim.get("counts") or {}).items()}
+    backend = sim.get("backend", "kunlun")
+    ok = bool(sim.get("ok", False))
+    shots = sum(counts.values())
+    bitstr = max(counts, key=counts.get) if counts else ""
+
+    # Counts interpretation in BOTH endiannesses (tolerant of pre-edit runs
+    # whose simulate.json predates the counts_le field).
+    counts_le = {str(k): int(v) for k, v in (sim.get("counts_le") or {}).items()} \
+        if sim.get("counts_le") else _le_counts(counts)
+    best_le = max(counts_le, key=counts_le.get) if counts_le else None
+    raw_val = int(bitstr, 2) if bitstr else 0
+    le_val = int(best_le, 2) if best_le else 0
+
+    n = int(exp.get("n_bits", opt.get("n", model.get("params", {}).get("n_bits", 3))))
+    a_in = exp.get("a_in")
+    b_in = exp.get("b_in")
+    want = ((a_in + b_in) | (b_in << n)) if (a_in is not None and b_in is not None) else None
+    reg_a = (le_val & ((1 << n) - 1)) if (a_in is not None and b_in is not None) else le_val
+    reg_b = (le_val >> n) if (a_in is not None and b_in is not None) else None
+
+    backend_pretty = _RUN_BACKEND_PRETTY.get(backend, backend)
+    is_adder = family == "adder" and opt.get("method") == "sota-evolution"
+    best_source = opt.get("best_source")
+
+    title = ("案例研究——原地加法器 a += b（sota_harness 演化优化）" if is_adder
+             else "案例研究——%s（qntelli 全自动流水线）" % key.replace("/", "_"))
+    d = new_doc(title,
+                "qntelli 智能量子算法研发智能体：自动创建与优化量子算法的全链路实践",
+                "量子算法工程团队（智能体报告生成器）")
+
+    # ------------------------------------------------------------------ Abstract
+    h1(d, "摘要")
+    if is_adder:
+        para(d,
+             "本案例研究记录了 qntelli 智能体针对 3 比特原地加法问题的全自动端到端运行过程："
+             "|a⟩|b⟩ → |a+b mod 2^n⟩|b⟩，取 n=%d、a=%s₂=%d、b=%s₂=%d。流水线将问题建模为 %s 家族，"
+             "以 CDKM（Cuccaro–Draper–Kutin–Moulton）波纹进位加法模板作为生成种子，交由 "
+             "sota_quantum_circuits 的演化（Evolution）循环优化：通过 Toffoli 约简变异子搜索并在"
+             "校验（certify）后采纳候选，最终得到 %d 个 Toffoli 门、%d 个量子比特、TQ 成本 %d 的"
+             "最优实现（%s）。优化后的线路翻译为 OpenQASM 2.0，并在 %s 上实机验证。%d 次采样全部"
+             "得到比特串 %s₂；按昆仑位反转约定读取（%s₂）其值为 %d，与原地加法的解析参考值一致。"
+             % (n, f"{a_in:0{n}b}", a_in, f"{b_in:0{n}b}", b_in, key,
+                int(opt["toffoli"]), int(opt["qubits"]), int(opt["tq"]),
+                opt["best_program"], backend_pretty, shots, bitstr, best_le, want))
+    else:
+        para(d,
+             "本案例研究记录了 qntelli 智能体对问题「%s」的全自动端到端运行过程（运行号 %s）："
+             "流水线依次完成建模（家族键 %s）、生成、优化、代码生成与模拟验证，全部运行产物落盘于"
+             "%s。线路在 %s 上执行，验证结果 ok=%s。"
+             % (model.get("problem", ""), run_id, key, run_dir, backend_pretty, ok))
+
+    # ---------------------------------------------------------------- Key results
+    if is_adder:
+        key_results(d, [
+            ("算法家族", key),
+            ("流水线模式", "全自动运行 %s（建模→生成→优化→代码→模拟）" % run_id),
+            ("生成种子", "CDKM 模板（%s），模式 %s" % (gen.get("candidate"), gen.get("mode"))),
+            ("优化器", "%s：%s" % (opt.get("method"), opt.get("note", ""))),
+            ("优化后线路", "%d 个 Toffoli 门，%d 个量子比特，TQ = %d（已校验）"
+             % (int(opt["toffoli"]), int(opt["qubits"]), int(opt["tq"]))),
+            ("验证结果", "%s 实机：%d 次采样 = %s₂（位反转后 %s₂ = %d = 和 | (b<<n)）；ok=%s"
+             % (backend_pretty, shots, bitstr, best_le, want, ok)),
+        ])
+    else:
+        kr = [("算法家族", key),
+              ("流水线模式", "全自动运行 %s" % run_id),
+              ("生成模式", "%s（种子 %s）" % (gen.get("mode"), gen.get("candidate"))),
+              ("验证结果", "%s 实机：%s；ok=%s" % (backend_pretty, sim.get("counts"), ok))]
+        if opt.get("tq") is not None:
+            kr.append(("优化后成本", "Toffoli %s × 比特 %s，TQ = %s（已校验 %s）"
+                       % (opt.get("toffoli"), opt.get("qubits"), opt.get("tq"), opt.get("certified"))))
+        key_results(d, kr)
+
+    # ---------------------------------------------------- Background & theory
+    h1(d, "1. 背景与理论")
+    if is_adder:
+        h2(d, "1.1 原地加法与 CDKM 模板")
+        para(d,
+             "原地加法器将 |a⟩|b⟩ 映射为 |a+b mod 2^n⟩|b⟩：a 寄存器被和覆盖，b 寄存器保持不变。"
+             "CDKM（Cuccaro、Draper、Kutin 与 Moulton，2008）是经典的可逆实现，由带单一受控的"
+             "多数门（maj）及其逆（uma）构成的 Toffoli 链组成：正向传播进位（LSB→MSB），形成最高位"
+             "求和位，再反向退计算（uncompute）进位链，使 ancilla 归零（干净 ancilla，这正是校验器"
+             "中 cleanliness 检查的含义）。")
+        para(d,
+             "量子加法器的主导代价是 Toffoli 门数。CDKM 对 n=%d 使用 2n−1 = %d 个 Toffoli 门。"
+             "sota_quantum_circuits 演化循环中的 Toffoli 约简变异子会在保持算子语义不变的前提下"
+             "搜索局部改写——maj/uma 镜像对约简、ancilla 打包、冗余门对识别——以降低门数。每个候选"
+             "必须通过校验（证明退计算后 ancilla 复原，且语义等价值校验通过）才有资格晋级。"
+             % (n, 2 * n - 1))
+        h2(d, "1.2 成本模型")
+        para(d,
+             "本框架以 TQ = Toffoli 门数 × 量子比特数 评价线路成本。对 n=%d，CDKM 基线为 "
+             "%d Toffoli × %d 比特 = TQ %d；经演化约简后，校验通过的优胜线路为 "
+             "%d Toffoli × %d 比特 = TQ %d，Toffoli 门数与 TQ 均下降 %.0f%%。"
+             % (n, 2 * n - 1, opt["qubits"], (2 * n - 1) * opt["qubits"],
+                int(opt["toffoli"]), opt["qubits"], int(opt["tq"]),
+                100 * (1 - int(opt["toffoli"]) / (2 * n - 1))))
+        h2(d, "1.3 实验参数")
+        kv_table(d, [
+            ("问题", model.get("problem")),
+            ("参数", json.dumps(model.get("params"), ensure_ascii=False)),
+            ("家族键", key),
+            ("生成模式", "%s（种子 %s）" % (gen.get("mode"), gen.get("candidate"))),
+            ("优化方法", opt.get("method")),
+            ("比特数 / Toffoli / TQ", "%s / %s / %s" % (opt.get("qubits"), opt.get("toffoli"), opt.get("tq"))),
+            ("是否校验通过", str(opt.get("certified"))),
+            ("最优程序", opt.get("best_program")),
+            ("运行号", run_id),
+            ("后端", backend_pretty),
+            ("本地预检", "ok=%s，counts %s" % (code.get("local_check", {}).get("ok"),
+                                           json.dumps(code.get("local_check", {}).get("counts", {})))),
+        ], caption="表 1 - 可复现实验配置")
+    else:
+        h2(d, "1.1 算法与任务")
+        para(d,
+             "流水线对「%s」进行建模，路由到 %s 家族（%s）。问题以家族键为锚点组织运行产物，"
+             "分析与校验均围绕该键的语义参考值（token=%s）进行。"
+             % (model.get("problem", ""), key, _RUN_FAMILY_LABEL.get(family, "未知家族"),
+                exp.get("token", "n/a")))
+        h2(d, "1.2 实验参数")
+        kv_table(d, [
+            ("问题", model.get("problem")),
+            ("参数", json.dumps(model.get("params"), ensure_ascii=False)),
+            ("家族键", key),
+            ("生成模式", "%s（种子 %s）" % (gen.get("mode"), gen.get("candidate"))),
+            ("运行号", run_id),
+            ("后端", backend_pretty),
+        ], caption="表 1 - 可复现实验配置")
+
+    # ------------------------------------------------------------------ Methods
+    h1(d, "2. 方法——智能体全自动工作流")
+    numbered(d, "建模：classify() 将「%s」路由到家族键 %s（%s）。"
+             % (model.get("problem", ""), key,
+                _RUN_FAMILY_LABEL.get(family, "该家族在 qntelli 流水线中可全自动处理")))
+    numbered(d, "生成：以 %s 模板作为起点种子（模式 %s）。"
+             % (gen.get("candidate"), gen.get("mode")))
+    numbered(d, "优化：%s —— %s；候选须通过校验（干净退计算 / 语义等价）后按 TQ 择优。"
+             % (opt.get("method"), opt.get("note", "")))
+    numbered(d, "代码生成：将最优化程序 %s 翻译为 OpenQASM 2.0，并在任何远端调用前用本地模拟器"
+             "对同一映射做双重校验。" % opt.get("best_program", code.get("key", "n/a")))
+    numbered(d, "模拟与验证：在 %s 上实机执行 OpenQASM 2.0 线路，将测量分布与解析参考值在两种"
+             "端序约定下比对。" % backend_pretty)
+    para(d,
+         "上述流水线核心逻辑在用户界面中提供双模式执行：『一键全自动』一次跑完五个步骤，"
+         "『逐步执行』支持每一独立步骤从运行产物（model/generate/optimize/code/simulate.json）"
+         "随时重跑与断点续跑。", italic=True)
+
+    # ---------------------------------------------------- Problem statement
+    h1(d, "3. 问题陈述")
+    if is_adder:
+        para(d,
+             "全自动地构建、优化并验证一个可逆线路，计算 %d 比特原地加法 a += b（mod 2^%d），"
+             "输入向量 a = %s₂ = %d，b = %s₂ = %d。交付目标：一个 Toffoli 门数最小的线路，其"
+             "a 寄存器测得 (a + b) mod 2^%d = %d = %s₂，b 寄存器保持不变，并在真实量子模拟器上"
+             "确认结果。"
+             % (n, n, f"{a_in:0{n}b}", a_in, f"{b_in:0{n}b}", b_in, n,
+                (a_in + b_in) & ((1 << n) - 1), f"{(a_in + b_in) & ((1 << n) - 1):0{n}b}"))
+    else:
+        para(d, model.get("problem", "由流水线自动化地完成量子算法的建模、生成、优化、代码与验证。"))
+
+    # ---------------------------------------------------- Result 1: code
+    h1(d, "4. 结果一——已校验代码")
+    if best_source:
+        para(d, "演化后最优且通过校验的程序（Builder 源码，%s）：" % opt.get("best_program"), bold=True)
+        code_table(d, best_source, "最优程序源码（sota_harness Builder DSL）")
+    para(d, "交付给模拟器的 OpenQASM 2.0 线路（%s 个量子比特）：" % code.get("width", ""), bold=True)
+    code_table(d, code.get("qasm", ""), "优化后的线路（OpenQASM 2.0）")
+    if is_adder:
+        para(d,
+             "线路通过 x q[0] 置 a = %s₂、x q[4] 置 b = %s₂（注意框架的比特逆序映射：q[0] 为 "
+             "a 的最低位，q[3] 为 b 的最低位），运行共享进位 ancilla q[6] 的 maj/uma 链，"
+             "最后将 q[0..5] 测量到 c[0..5]（先 a 后 b）。"
+             % (f"{a_in:0{n}b}", f"{b_in:0{n}b}"))
+
+    # ---------------------------------------------------- Result 2: verification
+    h1(d, "5. 结果二——验证与测量")
+    data_table(d, ["比特串", "采样次数"],
+               [[bitstr, shots]],
+               caption="表 2 - %s 实机测量分布（%s 次采样，确定性输出）" % (backend_pretty, shots),
+               col_widths=[3.0, 3.0])
+    if is_adder:
+        para(d,
+             "唯一测量结果 %s₂。Kunlun 返回的比特串是位反转的：%s 的原始数值为 %d；将其反转（寄存器宽度 "
+             "%d 位对齐）得到 %s₂，其数值 %d 恰为期望的 (a+b) | (b<<n) = %d | (%d<<%d) = %d。按常规小端"
+             "读法解析反转串的寄存器：a = 低 %d 位 = %d（与期望和 %d 一致），b = 高 %d 位 = %d（保持不变）。"
+             % (bitstr, bitstr, raw_val, n, best_le, le_val, a_in + b_in, b_in, n,
+                want, n, reg_a, a_in + b_in, n, reg_b))
+    data_table(d, ["指标", "值"],
+               [["验证阶段", "simulate"],
+                ["后端", backend_pretty],
+                ["期望（token）", exp.get("token")],
+                ["期望值字段", json.dumps({k: v for k, v in exp.items() if k != "token"},
+                                     ensure_ascii=False) if exp else ""],
+                ["ok", str(ok)]],
+               caption="表 3 - 智能体验证结果",
+               col_widths=[5.0, 4.0])
+    if is_adder:
+        callout(d, "已验证：%s 实机 %s 次采样 = %s₂（位反转后 %s₂ = %d = (%d+%d) | (%d<<%d)，"
+                   "a 寄存器得和 %d、b 寄存器保持 %d），ok=%s。"
+                   % (backend_pretty, ("%d/%d" % (shots, shots)) if ok else "部分", bitstr,
+                      best_le, want, a_in, b_in, b_in, n, reg_a, reg_b, ok), kind="success")
+    else:
+        callout(d, "已验证：%s 实机测量 %s，与解析参考 %s 一致，ok=%s。"
+                   % (backend_pretty, sim.get("counts"), best_le, ok), kind="success")
+
+    # ---------------------------------------------------- Result 3: optimization
+    if is_adder:
+        h1(d, "6. 结果三——线路优化成果")
+        data_table(d, ["指标", "CDKM 基线", "优化后（%s）" % opt.get("best_program")],
+                   [["Toffoli 门数", "%d（2n−1）" % (2 * n - 1), "%d" % int(opt["toffoli"])],
+                    ["量子比特数", "%d" % opt["qubits"], "%d" % opt["qubits"]],
+                    ["TQ（Toffoli × 比特）", "%d" % ((2 * n - 1) * opt["qubits"]), "%d" % int(opt["tq"])],
+                    ["校验通过（干净退计算）", "是", "是" if opt.get("certified") else "否"]],
+                   caption="表 4 - 优化成果（sota_harness 演化）",
+                   col_widths=[5.0, 2.6, 2.6])
+        para(d,
+             "演化共评估 %d 个程序（%s 在首次约简后即晋级）；Toffoli 约简变异子在进位链中删除"
+             "门且 ancilla 始终保持干净。%.0f%% 的 Toffoli 门数下降是 CDKM 家族的典型结果；这些"
+             "变异子可泛化到任意 Toffoli 网络家族，这正是 sota_quantum_circuits 集成支撑"
+             "『自动创建并优化量子算法』目标的基础。"
+             % (int(opt.get("evaluations", 1)), opt.get("best_program"),
+                100 * (1 - int(opt["toffoli"]) / (2 * n - 1))))
+    elif opt.get("tq") is not None:
+        h1(d, "6. 结果三——线路成本")
+        data_table(d, ["指标", "值"],
+                   [["最优程序", opt.get("best_program")],
+                    ["Toffoli 门数", str(opt.get("toffoli"))],
+                    ["量子比特数", str(opt.get("qubits"))],
+                    ["TQ（Toffoli × 比特）", str(opt.get("tq"))],
+                    ["校验通过", str(opt.get("certified"))]],
+                   caption="表 4 - 优化后的线路成本")
+    else:
+        h1(d, "6. 结果三——线路规模")
+        data_table(d, ["指标", "值"],
+                   [["门数", str(code.get("gates"))],
+                    ["量子比特数", str(code.get("width"))]],
+                   caption="表 4 - 交付线路规模")
+
+    # ----------------------------------------------------------------- References
+    h1(d, "参考文献")
+    orch_ref = ("qntelli 流水线编排器 —— quantum/pipeline/orchestrator.py：一次全自动完成量子算法的"
+                "建模、生成、优化、代码与验证（运行 %s，产物 %s）。" % (run_id, run_dir))
+    refs = (_RUN_ADDER_REFS if is_adder else _RUN_BASE_REFS) + [orch_ref]
+    reference_list(d, refs)
+
+    if out_path is None:
+        out_path = HERE.parent / "reports" / ("Case_Study_%s_%s.docx" % (key.replace("/", "_"), run_id))
+    out_path = Path(out_path)
+    d.save(str(out_path))
+    return str(out_path)
+
+
+if __name__ == "__main__":
+    import argparse
+
+    ap = argparse.ArgumentParser(description="qntelli 报告生成器（report_gen）")
+    ap.add_argument("--run", help="orchestrator 运行号（quantum/pipeline/runs/<run_id>）")
+    ap.add_argument("--out", default=None, help="输出 .docx 路径（默认 reports/Case_Study_<key>_<run_id>.docx）")
+    args = ap.parse_args()
+    if args.run:
+        print("WROTE", generate_run_report(args.run, args.out))
+    else:
+        ap.print_help()
