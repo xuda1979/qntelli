@@ -804,12 +804,16 @@ async function runQas(){const exp=$('#qasExp').value;_busyBtn($('#btnQas'),true)
 /* ---------------- PIPELINE (dual-mode) ---------------- */
 const PL_STEPS=['model','generate','optimize','code','simulate'];
 let _plRunId=null;
+let _plFp=null; // fingerprint of the inputs (problem+params+template) of _plRunId
+function plFp(b){return JSON.stringify([b.problem,b.params,b.template]);}
 function plParams(){
   const raw=$('#plParams').value.trim();
   if(!raw)return null;
   try{return JSON.parse(raw)}catch(_){toast('params must be valid JSON object',true);return undefined}}
 function plPayload(extra){
-  const b={problem:$('#plProblem').value.trim(),params:plParams(),template:$('#plTemplate').value.trim()||null,max_rounds:12};
+  const p=plParams();
+  if(p===undefined)return null; // malformed JSON — plParams already toasted
+  const b={problem:$('#plProblem').value.trim(),params:p,template:$('#plTemplate').value.trim()||null,max_rounds:12};
   if(!b.problem){toast('enter a problem',true);return null}
   return Object.assign(b,extra);
 }
@@ -839,6 +843,7 @@ function plRender(runId,arts){
 function eatOpenJSON(obj,title){openCode(JSON.stringify(obj,null,2),title)} // openCode modal shows code w/ copy
 async function runPlFull(){
   const b=plPayload({});if(!b)return;
+  if(_plFp!==null&&_plFp!==plFp(b)){_plRunId=null;_plFp=null;} // inputs changed → fresh run
   _busyBtn($('#btnPlFull'),true);$('#plLog').textContent='running FULL pipeline… (model→generate→optimize→code→simulate; simulate calls the live Kunlun simulator)';
   $('#plSteps').innerHTML='';$('#plMeta').innerHTML='';
   try{const r=await api('/api/pipeline/run',b);const res=r.result||{};
@@ -854,13 +859,15 @@ async function runPlFull(){
     if(arts.code)l.push('code       : local_ok='+arts.code.local_ok+'  qasm_len='+((arts.code.kunlun_qasm||arts.code.qasm||'')||'').length);
     if(arts.simulate)l.push('simulate   : ok='+arts.simulate.ok+'  backend='+(arts.simulate.backend||'kunlun')+'  counts='+JSON.stringify(arts.simulate.counts||{}));
     $('#plLog').textContent=l.join('\n')||JSON.stringify(res,null,2);
+    _plFp=plFp(b); // remember the inputs this run belongs to
     toast(arts.simulate&&arts.simulate.ok?'pipeline complete ✓':'pipeline finished (see log)',!(arts.simulate&&arts.simulate.ok));
   }catch(e){toast('pipeline failed: '+e.message,true);$('#plLog').textContent='error: '+e.message}
   _busyBtn($('#btnPlFull'),false);
 }
 async function runPlStep(n){
-  const extra={step:n,run_id:_plRunId||null};
-  const b=plPayload(extra);if(!b)return;
+  const b=plPayload({});if(!b)return; // problem/params/template validated
+  if(_plFp!==null&&_plFp!==plFp(b)){_plRunId=null;_plFp=null;} // inputs changed → fresh run
+  b.step=n;b.run_id=_plRunId||null;
   _busyBtn($(`#plStepBtns button[data-step="${n}"]`),true);
   $('#plLog').textContent=`running step ${n}/${PL_STEPS.length} (${PL_STEPS[n-1]})…`;
   try{const r=await api('/api/pipeline/step',b);const res=r.result||{};
@@ -869,7 +876,7 @@ async function runPlStep(n){
     // instead of silently rendering "not run yet" chips.
     if(r.error)throw new Error(r.error);
     if(res.rc===1)throw new Error(res.error||`step ${n} (${PL_STEPS[n-1]}) failed`);
-    const rid=res.run_id||_plRunId;_plRunId=rid;
+    const rid=res.run_id||_plRunId;_plRunId=rid;_plFp=plFp(b);
     // Render the whole run's accumulated chips (prior steps + current) so
     // per-step mode shows the same PASS/FAIL progress as one-click mode.
     const arts=res.artifacts||res.result||{};
@@ -889,6 +896,7 @@ $('#btnPlReport').onclick=async()=>{
     const r=await api('/api/pipeline/report',{run_id:_plRunId});
     const res=r.result||{};
     if(r.error){throw new Error(r.error)}
+    if(res.rc===1)throw new Error(res.error||'report failed');
     if(res.report)$('#plLog').textContent='report written ✓\n'+res.report;
     else $('#plLog').textContent=JSON.stringify(res,null,2);
     toast('report written ✓');

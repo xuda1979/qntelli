@@ -111,7 +111,23 @@ def op_pipeline_step(n: int, run_id: str, problem=None, params=None,
 def op_pipeline_report(run_id: str, out_path=None) -> dict:
     """Render the operator-approved Chinese case-study .docx for a finished
     pipeline run (quantum/report_gen.generate_run_report). Purely local (docx
-    via python-docx); crash-isolated here like the other heavy ops."""
+    via python-docx); crash-isolated here like the other heavy ops.
+
+    Incomplete runs (missing artifacts) return rc=1 with an actionable message
+    listing the run dir, so the GUI never surfaces a bare FileNotFoundError."""
+    import quantum.pipeline.orchestrator as po
+    run_dir = po.run_dir(run_id) if hasattr(po, "run_dir") else None
+    if run_dir is not None and run_dir.is_dir():
+        missing = [s for s in po.STEPS if not po.load_step(run_id, s)]
+        if missing:
+            return {"rc": 1, "run_id": run_id,
+                    "error": ("cannot render report: run '%s' is incomplete — "
+                              "missing step artifact(s): %s. Run those steps in "
+                              "order first (or use 一键全自动)." %
+                              (run_id, ", ".join(missing)))}
+    elif run_dir is not None:
+        return {"rc": 1, "run_id": run_id,
+                "error": "cannot render report: run dir not found: %s" % run_dir}
     from quantum.report_gen import generate_run_report
     path = generate_run_report(run_id, out_path)
     return {"rc": 0, "run_id": run_id, "report": path}
