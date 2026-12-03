@@ -229,8 +229,11 @@ class HarnessAPI:
     def _list_reports(self):
         out = []
         if REPORTS_DIR.exists():
-            for f in sorted(REPORTS_DIR.glob("*_case_study.docx"))[-10:]:
-                out.append({"name": f.name, "mtime": int(f.stat().st_mtime)})
+            # Both naming schemes exist: legacy *_case_study.docx and the
+            # data-driven Case_Study_<key>_<run_id>.docx written by report_gen.
+            for f in sorted(REPORTS_DIR.glob("*.docx"))[-10:]:
+                if "case_study" in f.name.lower():
+                    out.append({"name": f.name, "mtime": int(f.stat().st_mtime)})
         return out
 
     def _experience_total(self):
