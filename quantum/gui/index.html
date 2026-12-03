@@ -381,6 +381,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
           <button class="btn" data-step="4">4. code</button>
           <button class="btn" data-step="5">5. simulate</button>
         </span>
+        <button class="btn" id="btnPlReport">📄 生成报告 (中文 case study)</button>
       </div>
       <div class="flex mt" id="plMeta" style="gap:8px;align-items:center"></div>
       <div id="plSteps" class="mt"></div>
@@ -873,6 +874,20 @@ async function runPlStep(n){
 }
 $('#btnPlFull').onclick=runPlFull;
 $$('#plStepBtns button').forEach(b=>b.onclick=()=>runPlStep(+b.dataset.step));
+$('#btnPlReport').onclick=async()=>{
+  if(!_plRunId){toast('no run yet — run the pipeline first (auto or steps)',true);return}
+  _busyBtn($('#btnPlReport'),true);$('#plLog').textContent='generating Chinese case-study report for run '+_plRunId+'…';
+  try{
+    const r=await api('/api/pipeline/report',{run_id:_plRunId});
+    const res=r.result||{};
+    if(r.error){throw new Error(r.error)}
+    if(res.report)$('#plLog').textContent='report written ✓\n'+res.report;
+    else $('#plLog').textContent=JSON.stringify(res,null,2);
+    toast('report written ✓');
+    await loadStatus();
+  }catch(e){toast('report failed: '+e.message,true);$('#plLog').textContent='error: '+e.message}
+  _busyBtn($('#btnPlReport'),false);
+};
 $('#plParams').addEventListener('keydown',e=>{if(e.key==='Enter')runPlFull()});
 $('#plProblem').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.metaKey)runPlFull()});
 
