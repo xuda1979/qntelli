@@ -388,6 +388,9 @@ class HarnessAPI:
     def pipeline_step(self, **kwargs):
         return self._worker_pipeline("pipeline_step", kwargs)
 
+    def pipeline_report(self, **kwargs):
+        return self._worker_pipeline("pipeline_report", kwargs)
+
     def _worker_pipeline(self, op, args, timeout=1800):
         try:
             payload = json.dumps({"op": op, "args": args})
@@ -741,6 +744,14 @@ class Handler(BaseHTTPRequestHandler):
                     template=body.get("template"),
                     max_rounds=body.get("max_rounds", 12)),
                 timeout=1800)
+            return
+        if path == "/api/pipeline/report":
+            self._run_blocking(
+                "pipeline_report",
+                lambda: self.api.pipeline_report(
+                    run_id=body.get("run_id", ""),
+                    out_path=body.get("out_path")),
+                timeout=600)
             return
         if path == "/api/tests/run":
             include_live = bool(body.get("live", False))
