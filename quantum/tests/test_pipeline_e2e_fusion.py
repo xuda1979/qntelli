@@ -94,6 +94,35 @@ def verify_family(name, problem, params, template, *, expect_peak=None,
         check(f"{name}: near-uniform (TVD<=0.15)", tvd <= 0.15, f"TVD={tvd:.3f}")
 
 
+def verify_dj(name, params, *, expect_token):
+    """Deutsch-Jozsa: constant oracles read back input register = 0^n (p0 ~ 1);
+    balanced oracles concentrate on a nonzero state (p0 ~ 0).  Both must satisfy
+    the family's own token so the DJ decision (commit 7908caf) stays guarded."""
+    label = f"{name}[{params.get('kind')}]"
+    print(f"E2E-{label}")
+    code = _run_to_code(
+        "distinguish a constant from a balanced oracle via the "
+        "Deutsch-Jozsa algorithm", params=params, template=None)
+    qasm = code.get("kunlun_qasm") or code["qasm"]
+    expected = code.get("expected", {})
+    token = expected.get("token")
+    n_bits = expected.get("n_bits", 0)
+    res = o._aer_check(qasm, expected)
+    counts = res["counts"]
+    total = sum(counts.values()) or 1
+    p0 = sum(v for k, v in counts.items() if int(k, 2) == 0) / total
+
+    check(f"{label}: code emits token={token}",
+          token == expect_token, f"token={token} (want {expect_token})")
+    check(f"{label}: local Aer ok=True", res["ok"] is True,
+          f"ok={res['ok']} p0={p0:.3f}")
+    if expect_token == "constant":
+        check(f"{label}: input register ~0^n (p0>0.5)", p0 > 0.5, f"p0={p0:.3f}")
+    else:
+        check(f"{label}: input register ~nonzero (p0<=0.15)", p0 <= 0.15,
+              f"p0={p0:.3f}")
+
+
 def verify_negative_controls():
     """The verifier must REJECT a near-uniform readback whose argmax only wins
     the target by noise.  Without the peak-dominance guard, ``ok=True`` would
@@ -129,6 +158,12 @@ def verify_negative_controls():
     half = {format(i, "03b"): 250 for i in range(4)}
     check("qft-phase: half-support readback rejected",
           o._verify_counts(half, "qft-phase", {"n_bits": 3}, 3) is False)
+    # balanced (DJ): a dead/decoupled circuit reads back uniform, whose p0 =
+    # 1/2^n would slip under the old ``p0 <= 0.5`` rule.  The balanced token
+    # must also demand a distribution far from uniform (tvd >= 0.4).
+    noise_b = {format(i, "03b"): 250 for i in range(8)}
+    check("balanced: uniform readback rejected",
+          o._verify_counts(noise_b, "balanced", {"n_bits": 3}, 3) is False)
     # Positive control: a truly dominant target still passes.
     dom = {"1011": 1000, "1010": 24}
     check("secret: dominant target still accepted",
@@ -168,6 +203,12 @@ def main():
         "qft",
         expect_uniform_dim=8,
     )
+    verify_dj("deutsch-jozsa", params={"n_bits": 3, "kind": "parity"},
+              expect_token="balanced")
+    verify_dj("deutsch-jozsa", params={"n_bits": 3, "kind": "constant0"},
+              expect_token="constant")
+    verify_dj("deutsch-jozsa", params={"n_bits": 3, "kind": "constant1"},
+              expect_token="constant")
     verify_negative_controls()
 
 
