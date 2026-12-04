@@ -31,35 +31,15 @@ def _read_json(path):
 
 
 def reverify(sim):
-    """Re-run the current verifier on a persisted readback.
+    """Re-run the *current* verifier on a persisted readback.
 
-    Mirrors build_fusion_case_study.reverify: the report must not trust the
-    frozen ``ok`` flag in simulate.json, since a later contract tightening could
-    make the published ok=true stale. Recompute ok from raw counts under the
-    live ``_verify_counts`` and fail the build loudly on any mismatch.
+    Delegates to the pipeline's single shared guard
+    (``_orch._reverify_persisted_ok``) so every report generator uses one
+    implementation: the report must not trust the frozen ``simulate.json`` ok
+    flag, and a stored ``ok`` that the live contract rejects fails the build
+    loudly instead of publishing a stale claim.
     """
-    exp = dict(sim["expected"])
-    token = exp["token"]
-    raw = {k: int(v) for k, v in (sim.get("counts") or {}).items()}
-    le = {k: int(v) for k, v in (sim.get("counts_le") or {}).items()}
-    # Resolve width for pre-edit runs whose expected lacks n_bits: the qft-phase
-    # branch of _verify_counts reads expected["n_bits"] internally, so n=0 would
-    # wrongly reject a valid readback. The readback key width equals the register
-    # width, so use it as the fallback and inject it into the copy.
-    n_bits = int(exp.get("n_bits") or (len(next(iter(raw))) if raw else 0))
-    if n_bits and not exp.get("n_bits"):
-        exp["n_bits"] = n_bits
-    ok_raw = _orch._verify_counts(raw, token, exp, n_bits) if raw else None
-    ok_le = _orch._verify_counts(le, token, exp, n_bits) if le else None
-    now_ok = bool(ok_raw) or bool(ok_le)
-    stored = bool(sim.get("ok"))
-    if now_ok != stored:
-        raise SystemExit(
-            f"REVERIFY MISMATCH token={token}: stored ok={stored} but current "
-            f"contract gives ok={now_ok} (raw={ok_raw}, le={ok_le}). "
-            f"Report would be stale — refusing to build."
-        )
-    return now_ok
+    return _orch._reverify_persisted_ok(sim)
 
 
 def _fmt_ts(ts):

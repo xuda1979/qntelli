@@ -878,6 +878,56 @@ def _verify_counts(counts: dict[str, int], token: str, expected: dict[str, Any],
     raise ValueError(f"_verify_counts: unknown token {token!r}")
 
 
+def _reverify_persisted_ok(sim: dict[str, Any],
+                           n_fallback: int = 0) -> bool:
+    """Recompute a persisted simulate-ok under the CURRENT verifier contract.
+
+    A published ``ok`` must equal what the live ``_verify_counts`` accepts on
+    the persisted readback (both endiannesses), not the frozen ``simulate.json``
+    flag — otherwise a verifier tightening could leave a report claiming ok=True
+    that the current contract would reject. This is the single shared
+    implementation for report generators; keeping ONE copy (instead of four
+    near-identical ones) prevents the kind of drift that let a qft-phase
+    ``n_bits`` regression recur across builders.
+
+    Width resolution: the qft-phase branch of ``_verify_counts`` reads
+    ``expected["n_bits"]`` internally, so a pre-edit run whose ``expected``
+    omits it would be judged at n=0 (dim=1) and wrongly rejected. We resolve
+    the width from ``expected["n_bits"]`` then fall back to the readback key
+    width (== register width) and inject it into a COPY of ``expected`` — never
+    mutating the loaded artifact.
+
+    Falls back to the stored flag only when there is nothing to re-check (no
+    token or no readback), so a hand-written/partial sim still renders.
+    """
+    exp = dict(sim.get("expected") or {})
+    token = exp.get("token")
+    stored = bool(sim.get("ok", False))
+    raw = {str(k): int(v) for k, v in (sim.get("counts") or {}).items()}
+    if not token or not raw:
+        return stored
+    n_bits = int(exp.get("n_bits") or n_fallback
+                 or (len(next(iter(raw))) if raw else 0))
+    if n_bits and not exp.get("n_bits"):
+        exp["n_bits"] = n_bits
+    le = {str(k): int(v) for k, v in (sim.get("counts_le") or {}).items()}
+    if not le:
+        width = max(len(k) for k in raw)
+        le = {}
+        for k, v in raw.items():
+            key_le = k.rjust(width, "0")[::-1]
+            le[key_le] = le.get(key_le, 0) + v
+    ok_raw = _verify_counts(raw, token, exp, n_bits)
+    ok_le = _verify_counts(le, token, exp, n_bits) if le else None
+    now_ok = bool(ok_raw) or bool(ok_le)
+    if now_ok != stored:
+        raise SystemExit(
+            "REVERIFY MISMATCH token=%s: stored ok=%s but current contract "
+            "gives ok=%s (raw=%s, le=%s). Refusing to publish a stale claim."
+            % (token, stored, now_ok, ok_raw, ok_le))
+    return now_ok
+
+
 def step_simulate(run_id: str, *, code: dict[str, Any]) -> dict[str, Any]:
     try:
         from . import kunlun  # package context (python3 -m quantum.pipeline...)

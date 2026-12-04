@@ -577,37 +577,23 @@ def _reverify_ok(sim: dict, raw_counts: dict[str, int],
                  n_fallback: int = 0) -> bool:
     """Recompute simulate-ok under the CURRENT verifier contract.
 
-    A published ``ok`` must equal what the live ``_verify_counts`` accepts on the
-    persisted readback (both endiannesses), not the frozen ``simulate.json``
-    flag — otherwise a verifier tightening could leave a report claiming ok=True
-    that the current contract would reject. Falls back to the stored flag only
-    when the run carries nothing to re-check (no token or no readback).
+    Delegates to the pipeline's single shared guard
+    (``_orch._reverify_persisted_ok``). Every report generator (this one and the
+    ``reports/build_*.py`` builders) uses the same implementation so a
+    verifier-tightening regression can never recur in one copy but not another.
 
+    Kept as a thin wrapper because callers pass the already-normalised
+    ``raw_counts`` explicitly; the shared guard re-derives them from ``sim``.
     ``n_fallback`` is the register width resolved the same way the report body
-    resolves it (``exp → opt → model``). Pre-edit runs whose ``expected`` lacks
-    ``n_bits`` must not be re-verified with n=0: the qft-phase branch reads
-    ``expected["n_bits"]`` internally, so we inject the resolved width into a
-    copy of ``expected`` (never mutating the loaded artifact).
+    resolves it (``exp → opt → model``), so pre-edit runs whose ``expected``
+    lacks ``n_bits`` are not re-verified with n=0.
     """
-    exp = dict(sim.get("expected") or {})
-    token = exp.get("token")
-    stored = bool(sim.get("ok", False))
-    if not token or not raw_counts:
-        return stored
-    n_bits = int(exp.get("n_bits") or n_fallback or 0)
-    if n_bits and not exp.get("n_bits"):
-        exp["n_bits"] = n_bits
-    le = {str(k): int(v) for k, v in (sim.get("counts_le") or {}).items()} \
-        if sim.get("counts_le") else _le_counts(raw_counts)
-    ok_raw = _orch._verify_counts(raw_counts, token, exp, n_bits)
-    ok_le = _orch._verify_counts(le, token, exp, n_bits) if le else None
-    now_ok = bool(ok_raw) or bool(ok_le)
-    if now_ok != stored:
-        raise SystemExit(
-            "REVERIFY MISMATCH token=%s: simulate.json ok=%s but current "
-            "contract gives ok=%s (raw=%s, le=%s). Refusing to emit a stale "
-            "report." % (token, stored, now_ok, ok_raw, ok_le))
-    return now_ok
+    if not (sim.get("counts") or raw_counts):
+        # Nothing to re-check; honour the stored flag the way the guard would.
+        return bool(sim.get("ok", False))
+    if raw_counts and not sim.get("counts"):
+        sim = dict(sim, counts=dict(raw_counts))
+    return _orch._reverify_persisted_ok(sim, n_fallback=n_fallback)
 
 
 def _run_family(key: str) -> str:
