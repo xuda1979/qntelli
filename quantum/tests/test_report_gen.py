@@ -167,6 +167,39 @@ def test_orchestrator_reporter_emits_docx():
             check("emitted report is non-trivial", len(d.paragraphs) > 15)
 
 
+def test_reverify_ok_guard_fires_on_drift():
+    """_reverify_ok must recompute ok from the readback, not trust the stored flag.
+
+    Negative control: a simulate.json claiming ok=True whose readback the current
+    contract rejects (near-uniform, no dominant peak) must raise SystemExit rather
+    than emit a stale report. A consistent case must pass and a token-less run
+    must fall back to the stored flag.
+    """
+    # Drift: stored True, but uniform noise fails the secret-token peak guard.
+    noise = {format(i, "04b"): 10 for i in range(16)}
+    drift = {"ok": True,
+             "expected": {"token": "secret", "n_bits": 4, "secret": 0b1010},
+             "counts": noise}
+    fired = False
+    try:
+        rg._reverify_ok(drift, dict(noise))
+    except SystemExit:
+        fired = True
+    check("reverify guard fires on stored-True/contract-False drift", fired)
+
+    # Consistent accept: dominant peak on the secret (>=50%) returns True.
+    good = {format(i, "04b"): 6 for i in range(16)}
+    good["1010"] = 9000
+    ok_sim = {"ok": True, "expected": {"token": "secret", "n_bits": 4,
+                                       "secret": 0b1010}, "counts": good}
+    check("reverify accepts consistent dominant peak",
+          rg._reverify_ok(ok_sim, dict(good)) is True)
+
+    # Fallback: no token -> stored flag verbatim (nothing to re-check).
+    check("reverify falls back to stored flag when no token",
+          rg._reverify_ok({"ok": True}, {"00": 1}) is True)
+
+
 def main():
     print("=== qntelli report-gen (qc.experiment.report) tests ===\n")
     test_report_structure()
@@ -174,6 +207,7 @@ def main():
     test_measured_peak_matches_dist()
     test_hardware_section_renders()
     test_hardware_package_import()
+    test_reverify_ok_guard_fires_on_drift()
     test_orchestrator_reporter_emits_docx()
     print(f"\n=== {PASS} passed, {FAIL} failed ===")
     return 1 if FAIL else 0
