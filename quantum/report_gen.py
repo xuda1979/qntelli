@@ -573,7 +573,8 @@ def _le_counts(counts: dict[str, int], width: int | None = None) -> dict[str, in
     return le
 
 
-def _reverify_ok(sim: dict, raw_counts: dict[str, int]) -> bool:
+def _reverify_ok(sim: dict, raw_counts: dict[str, int],
+                 n_fallback: int = 0) -> bool:
     """Recompute simulate-ok under the CURRENT verifier contract.
 
     A published ``ok`` must equal what the live ``_verify_counts`` accepts on the
@@ -581,13 +582,21 @@ def _reverify_ok(sim: dict, raw_counts: dict[str, int]) -> bool:
     flag — otherwise a verifier tightening could leave a report claiming ok=True
     that the current contract would reject. Falls back to the stored flag only
     when the run carries nothing to re-check (no token or no readback).
+
+    ``n_fallback`` is the register width resolved the same way the report body
+    resolves it (``exp → opt → model``). Pre-edit runs whose ``expected`` lacks
+    ``n_bits`` must not be re-verified with n=0: the qft-phase branch reads
+    ``expected["n_bits"]`` internally, so we inject the resolved width into a
+    copy of ``expected`` (never mutating the loaded artifact).
     """
-    exp = sim.get("expected") or {}
+    exp = dict(sim.get("expected") or {})
     token = exp.get("token")
     stored = bool(sim.get("ok", False))
     if not token or not raw_counts:
         return stored
-    n_bits = int(exp.get("n_bits", 0))
+    n_bits = int(exp.get("n_bits") or n_fallback or 0)
+    if n_bits and not exp.get("n_bits"):
+        exp["n_bits"] = n_bits
     le = {str(k): int(v) for k, v in (sim.get("counts_le") or {}).items()} \
         if sim.get("counts_le") else _le_counts(raw_counts)
     ok_raw = _orch._verify_counts(raw_counts, token, exp, n_bits)
@@ -639,7 +648,8 @@ def generate_run_report(run_id: str, out_path: str | os.PathLike | None = None) 
     exp = sim.get("expected") or code.get("expected") or {}
     counts = {str(k): int(v) for k, v in (sim.get("counts") or {}).items()}
     backend = sim.get("backend", "kunlun")
-    ok = _reverify_ok(sim, counts)
+    n = int(exp.get("n_bits", opt.get("n", model.get("params", {}).get("n_bits", 3))))
+    ok = _reverify_ok(sim, counts, n_fallback=n)
     shots = sum(counts.values())
     bitstr = max(counts, key=counts.get) if counts else ""
 

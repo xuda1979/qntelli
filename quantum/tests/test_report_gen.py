@@ -199,6 +199,14 @@ def test_reverify_ok_guard_fires_on_drift():
     check("reverify falls back to stored flag when no token",
           rg._reverify_ok({"ok": True}, {"00": 1}) is True)
 
+    # qft-phase with NO n_bits in expected (pre-edit run) but width recoverable
+    # via n_fallback: the uniform readback over 2^3 states is genuinely correct,
+    # so it must be accepted (not wrongly rejected at n=0).
+    uniform = {format(i, "03b"): 128 for i in range(8)}
+    qft_sim = {"ok": True, "expected": {"token": "qft-phase"}, "counts": uniform}
+    check("reverify accepts qft-phase via n_fallback when expected lacks n_bits",
+          rg._reverify_ok(qft_sim, dict(uniform), n_fallback=3) is True)
+
 
 def main():
     print("=== qntelli report-gen (qc.experiment.report) tests ===\n")
