@@ -210,6 +210,34 @@ def verify_negative_controls():
           is True)
 
 
+def verify_aer_check_negative_controls():
+    """``_aer_check`` produces the persisted ``local_check.ok`` the report
+    renders as the 本地预检 (local pre-check) claim.  Every family test above
+    only pins the *accept* side, so a blind-True regression there would render
+    a false "local check passed".  Pin the negative side directly: the same
+    circuit read back under a mismatched expected/token must be rejected."""
+    print("NEG-aer-check")
+    mods = o._import_qac()
+    al = mods["al"]
+    # A constant-0 DJ oracle reads back input register ~0^n.  Judged as the
+    # *balanced* token (which demands p0<=0.15 + far-from-uniform) it must fail.
+    qasm = o.circuit_to_qasm(al.build_deutsch_jozsa(3, kind="constant0"),
+                             measure_wires=list(range(3)))
+    check("aer: constant0 circuit judged balanced-token rejected",
+          o._aer_check(qasm, {"token": "balanced", "n_bits": 3})["ok"] is False)
+    check("aer: constant0 circuit judged constant-token accepted",
+          o._aer_check(qasm, {"token": "constant", "n_bits": 3})["ok"] is True)
+    # A BV oracle for secret 11 read back against the wrong secret must fail.
+    qasm_bv = o.circuit_to_qasm(al.build_bernstein_vazirani(4, 11),
+                                measure_wires=list(range(4)))
+    check("aer: bv secret=11 judged secret=5 rejected",
+          o._aer_check(qasm_bv, {"token": "secret", "secret": 5,
+                                 "n_bits": 4})["ok"] is False)
+    check("aer: bv secret=11 judged secret=11 accepted",
+          o._aer_check(qasm_bv, {"token": "secret", "secret": 11,
+                                 "n_bits": 4})["ok"] is True)
+
+
 def main():
     verify_family(
         "grover",
@@ -258,6 +286,7 @@ def main():
         expect_peak="011101",
     )
     verify_negative_controls()
+    verify_aer_check_negative_controls()
     verify_live_artifacts()
 
 
