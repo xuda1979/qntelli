@@ -847,7 +847,12 @@ def _verify_counts(counts: dict[str, int], token: str, expected: dict[str, Any],
         # bit-reversal ordering does not affect the check.  The 0.15 cutoff
         # is ~4x the worst TVD seen over repeated live Kunlun runs (~0.04)
         # while a broken distribution reaches TVD >= 0.25 (half-support).
-        n = int(expected.get("n_bits", 0))
+        # Prefer n_bits from the plan's expected dict; fall back to the width
+        # the caller resolved (the readback key width == register width). This
+        # makes the branch honour the ``n_bits`` argument like every other
+        # token, so a caller that recovers width from a pre-edit run is not
+        # silently judged at n=0 (dim=1, TVD~3.5 -> false reject).
+        n = int(expected.get("n_bits") or n_bits or 0)
         total = sum(counts.values())
         if n <= 0 or total == 0:
             return False
@@ -937,8 +942,15 @@ def step_simulate(run_id: str, *, code: dict[str, Any]) -> dict[str, Any]:
     result = kunlun.run_qasm(qasm_text)
     counts = kunlun.counts_of(result)
     expected = code.get("expected", {})
-    ok = _verify_counts(counts, expected.get("token"), expected,
-                        expected.get("n_bits", 0))
+    # Resolve the register width the same way the report guard does: prefer the
+    # plan's n_bits, else recover it from the readback key width (== register
+    # width for every token that stores width in expected; the tokens that need
+    # it — qft-phase — have width-equal keys). This keeps the ok recorded here
+    # equal to what _reverify_persisted_ok later recomputes, so a report can
+    # never disagree with the live simulate result.
+    _n = int(expected.get("n_bits")
+             or (len(next(iter(counts))) if counts else 0))
+    ok = _verify_counts(counts, expected.get("token"), expected, _n)
     # Record BOTH views of the counts so downstream consumers (reports, GUI)
     # never re-derive the Kunlun bit-reversal ad hoc.  counts_le is the
     # interpretation-oriented readback: key k' == creg value read little-endian.
