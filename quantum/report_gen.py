@@ -509,7 +509,11 @@ def _discussion(d, meta, ctx, dist):
     # Ion-trap emulator stage (Model Hardware Standard) — full-stack closing note.
     hw = ctx.get("hardware") or {}
     if hw.get("device"):
-        hwok = all(c.get("ok") for c in (hw.get("checks") or {}).values())
+        # Fail closed on an empty checks dict: ``all(...)`` is vacuously True,
+        # so a run with no per-state checks (e.g. QPE, which returns a scalar
+        # phase) must NOT render a "reproduces the analytic reference" claim.
+        hw_checks = hw.get("checks") or {}
+        hwok = bool(hw_checks) and all(c.get("ok") for c in hw_checks.values())
         verdict = "reproduces the analytic reference on the vendor-compiled emulator" if hwok else \
                   "reported honestly from the emulator tier"
         bullet(d, "Model hardware standard: the same circuit ran on %s (tier=%s) and %s — a QPU submission remains "

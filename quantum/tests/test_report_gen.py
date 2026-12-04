@@ -259,6 +259,48 @@ def test_local_check_is_reverified_not_copied():
           rg._reverify_ok({"ok": True}, {}) is True)
 
 
+def test_empty_hardware_checks_no_false_claim():
+    """A hardware ctx with NO per-state checks must not render a verification
+    claim. ``all(...)`` over an empty dict is vacuously True, so a QPE run
+    (generate_reports sets checks={} for the scalar-phase family) would falsely
+    claim "reproduces the analytic reference". Pin the fail-closed guard at
+    report_gen.py:_discussion: empty checks -> honest "reported honestly" only.
+    """
+    base = _ctx()
+    base["dist"] = {"": 1.0}
+    base["verify"] = "qpe scalar phase"
+
+    # Empty checks: must NOT render the "reproduces the analytic reference" claim.
+    empty = dict(base)
+    empty["hardware"] = {"device": "quantinuum:h2-1e", "tier": "emulator",
+                         "status": "complete", "checks": {}}
+    with tempfile.TemporaryDirectory() as td:
+        out = rg.generate_report(empty, Path(td) / "r.docx")
+        d = Document(out)
+        full = "\n".join(p.text for p in d.paragraphs) + "\n" + "\n".join(
+            " | ".join(c.text for c in row.cells)
+            for t in d.tables for row in t.rows)
+        check("empty checks: no 'reproduces the analytic reference' claim",
+              "reproduces the analytic reference" not in full)
+        check("empty checks: renders honest 'reported honestly' verdict",
+              "reported honestly from the emulator tier" in full)
+
+    # Non-empty all-ok checks: the verification claim IS rendered.
+    good = dict(base)
+    good["hardware"] = {"device": "quantinuum:h2-1e", "tier": "emulator",
+                        "status": "complete",
+                        "checks": {"101": {"expected": 0.78,
+                                           "observed": 0.7782, "ok": True}}}
+    with tempfile.TemporaryDirectory() as td:
+        out = rg.generate_report(good, Path(td) / "r.docx")
+        d = Document(out)
+        full = "\n".join(p.text for p in d.paragraphs) + "\n" + "\n".join(
+            " | ".join(c.text for c in row.cells)
+            for t in d.tables for row in t.rows)
+        check("non-empty ok checks: verification claim rendered",
+              "reproduces the analytic reference" in full)
+
+
 def main():
     print("=== qntelli report-gen (qc.experiment.report) tests ===\n")
     test_report_structure()
@@ -268,6 +310,7 @@ def main():
     test_hardware_package_import()
     test_reverify_ok_guard_fires_on_drift()
     test_local_check_is_reverified_not_copied()
+    test_empty_hardware_checks_no_false_claim()
     test_orchestrator_reporter_emits_docx()
     print(f"\n=== {PASS} passed, {FAIL} failed ===")
     return 1 if FAIL else 0
