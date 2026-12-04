@@ -18,6 +18,7 @@ Run:  python3 quantum/tests/test_pipeline_e2e_fusion.py
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -123,6 +124,44 @@ def verify_dj(name, params, *, expect_token):
               f"p0={p0:.3f}")
 
 
+def verify_live_artifacts():
+    """Re-verify each persisted live Kunlun readback (the exact artifacts the
+    fusion report cites) under the *current* verifier.  This keeps the report's
+    'verified' claim honest as the contract tightens: a readback that passed an
+    older, weaker verifier must still pass now.  Both endiannesses are tried;
+    the suite skips cleanly if a run dir is absent (fresh checkout)."""
+    print("LIVE-artifacts")
+    runs_dir = ROOT / "quantum" / "pipeline" / "runs"
+    families = [
+        ("fusion-grover", "grover"),
+        ("fusion-qft", "qft"),
+        ("fusion-bv", "bv"),
+        ("20261203-221546-1be157", "qpe"),
+    ]
+    found = 0
+    for run_id, name in families:
+        d = runs_dir / run_id
+        if not (d / "code.json").exists() or not (d / "simulate.json").exists():
+            print(f"  [SKIP] {name}: run dir {run_id} absent")
+            continue
+        found += 1
+        code = json.loads((d / "code.json").read_text())
+        sim = json.loads((d / "simulate.json").read_text())
+        expected = code["expected"]
+        token = expected["token"]
+        n_bits = expected.get("n_bits", 0)
+        counts = {k: int(v) for k, v in sim["counts"].items()}
+        counts_le = {k: int(v) for k, v in sim.get("counts_le", {}).items()}
+        ok_raw = o._verify_counts(counts, token, expected, n_bits)
+        ok_le = (o._verify_counts(counts_le, token, expected, n_bits)
+                 if counts_le else None)
+        check(f"{name}: persisted readback still verified under current contract",
+              ok_raw or bool(ok_le),
+              f"token={token} raw_ok={ok_raw} le_ok={ok_le}")
+    if found == 0:
+        print("  [INFO] no live run dirs present; skipped")
+
+
 def verify_negative_controls():
     """The verifier must REJECT a near-uniform readback whose argmax only wins
     the target by noise.  Without the peak-dominance guard, ``ok=True`` would
@@ -219,6 +258,7 @@ def main():
         expect_peak="011101",
     )
     verify_negative_controls()
+    verify_live_artifacts()
 
 
 if __name__ == "__main__":
