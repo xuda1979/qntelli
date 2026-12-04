@@ -120,6 +120,15 @@ def verify_negative_controls():
           o._verify_counts(noise_q, "qpe-phase",
                            {"expected_peak": 5, "n_bits": 3}, 3)
           is False)
+    # qft-phase: a *collapsed* readback (one state ~all shots) is far from the
+    # uniform target and must be rejected even though it has "full" argmax.
+    collapsed = {"010": 1980, "011": 20}
+    check("qft-phase: collapsed readback rejected",
+          o._verify_counts(collapsed, "qft-phase", {"n_bits": 3}, 3) is False)
+    # qft-phase: half-support (missing states) must be rejected.
+    half = {format(i, "03b"): 250 for i in range(4)}
+    check("qft-phase: half-support readback rejected",
+          o._verify_counts(half, "qft-phase", {"n_bits": 3}, 3) is False)
     # Positive control: a truly dominant target still passes.
     dom = {"1011": 1000, "1010": 24}
     check("secret: dominant target still accepted",
