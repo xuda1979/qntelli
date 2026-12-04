@@ -351,6 +351,41 @@ def test_verify_callout_follows_real_check():
               "VERIFIED:" in _full(Document(out)))
 
 
+def test_qpe_verified_label_follows_check():
+    """The QPE key-results row label is itself a verdict ("(verified)"). It must
+    follow the real check: a qpe ctx whose verify detail is a mismatch must not
+    render an "Estimated phase (verified)" label. Negative control for the
+    line-236 unbacked-claim class (same as the VERIFIED callout).
+    """
+    def _full(doc):
+        return "\n".join(p.text for p in doc.paragraphs) + "\n" + "\n".join(
+            " | ".join(c.text for c in row.cells)
+            for t in doc.tables for row in t.rows)
+
+    bad = {
+        "algorithm": "qpe", "code": "print('ok')",
+        "verify": "mismatch: peak 0.40 below tol", "verify_ok": False,
+        "theta": 0.125, "phase_qubits": 4, "stage": "qpe",
+        "dist": {"phase": 0.3125},
+    }
+    with tempfile.TemporaryDirectory() as td:
+        out = rg.generate_report(bad, Path(td) / "r.docx")
+        full = _full(Document(out))
+        check("qpe mismatch: no 'Estimated phase (verified)' label",
+              "Estimated phase (verified)" not in full)
+        check("qpe mismatch: 'Estimated phase (unverified)' label present",
+              "Estimated phase (unverified)" in full)
+
+    good = dict(bad)
+    good["verify"] = "peak valid (all reference states within tol=0.001)"
+    good["verify_ok"] = True
+    with tempfile.TemporaryDirectory() as td:
+        out = rg.generate_report(good, Path(td) / "r.docx")
+        full = _full(Document(out))
+        check("qpe verified: 'Estimated phase (verified)' label present",
+              "Estimated phase (verified)" in full)
+
+
 def test_adder_certified_tag_derives_from_flag():
     """The adder key-results line must render 已校验/未校验 from the persisted
     ``optimize.certified`` flag, never a hard-coded "（已校验）". A run whose
@@ -461,6 +496,7 @@ def main():
     test_local_check_is_reverified_not_copied()
     test_empty_hardware_checks_no_false_claim()
     test_verify_callout_follows_real_check()
+    test_qpe_verified_label_follows_check()
     test_adder_certified_tag_derives_from_flag()
     test_verification_callout_verdict_follows_ok()
     test_orchestrator_reporter_emits_docx()

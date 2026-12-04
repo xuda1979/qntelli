@@ -192,6 +192,21 @@ def _parse_dist(ctx):
     return dist if isinstance(dist, dict) else {}
 
 
+def _verify_ok(ctx):
+    """Whether the run's verification actually passed.
+
+    Prefer the explicit ``verify_ok`` flag; contexts that predate it (the live
+    orchestrator writes a "mismatch: ..." verify detail when its reference
+    check fails) fall back to the detail prefix. Every "verified"-worded claim
+    in the meta-driven builder must gate on this so a mismatch never renders as
+    a success.
+    """
+    vok = ctx.get("verify_ok")
+    if vok is None:
+        vok = not (ctx.get("verify", "") or "").lower().startswith("mismatch")
+    return bool(vok)
+
+
 def _params_from_ctx(meta, ctx):
     """Build [label, value] parameter rows that depend on the run context."""
     algo = ctx.get("algorithm", "")
@@ -232,8 +247,11 @@ def _params_from_ctx(meta, ctx):
 def _key_results(meta, ctx, dist):
     algo = ctx.get("algorithm", "")
     if algo == "qpe":
+        # The "(verified)" label is itself a verdict: gate it on the real check so
+        # a mismatch never renders as a verified phase.
+        _lbl = "Estimated phase (verified)" if _verify_ok(ctx) else "Estimated phase (unverified)"
         return [["Algorithm", meta["name"] + " (" + meta["sdk"] + ")"],
-                ["Estimated phase (verified)", ctx.get("verify", "")],
+                [_lbl, ctx.get("verify", "")],
                 ["QPE resolution (t=%s)" % ctx.get("phase_qubits", 4),
                  "1/2^t = %.4f" % (1 / 2 ** int(ctx.get("phase_qubits", 4)))],
                 ["Verification stage", ctx.get("stage", "")],
@@ -375,9 +393,7 @@ def generate_report(ctx: dict, out_path: str | os.PathLike, title: str | None = 
     # success callout. Prefer the explicit verify_ok flag; contexts that predate
     # it (the harness only calls this builder for verified runs and writes a
     # "mismatch:" detail on failure) fall back to the detail prefix.
-    _vok = ctx.get("verify_ok")
-    if _vok is None:
-        _vok = not v.lower().startswith("mismatch")
+    _vok = _verify_ok(ctx)
     callout(d, ("VERIFIED: %s." if _vok else "UNVERIFIED: %s.") % v,
             kind="success" if _vok else "warning")
 
