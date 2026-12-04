@@ -18,12 +18,42 @@ sys.path.insert(0, HERE)
 
 import docx_helpers as X  # noqa: E402
 
+sys.path.insert(0, os.path.join(ROOT, "quantum", "pipeline"))
+import orchestrator as _orch  # noqa: E402
+
 RUNS = os.path.join(ROOT, "quantum", "pipeline", "runs")
 
 
 def art(run_id, step):
     with open(os.path.join(RUNS, run_id, f"{step}.json"), encoding="utf-8") as f:
         return json.load(f)
+
+
+def reverify(sim):
+    """Re-run the *current* verifier on a persisted readback.
+
+    The report must not trust the ``ok`` flag frozen into ``simulate.json``: if
+    the verifier contract tightens later, a stored ``ok=True`` could silently
+    diverge from what the pipeline would now accept.  We recompute ``ok`` from
+    the raw counts under the live ``_verify_counts`` and, if it disagrees with
+    the stored flag, fail the build loudly instead of publishing a stale claim.
+    """
+    exp = sim["expected"]
+    token = exp["token"]
+    n_bits = int(exp.get("n_bits", 0))
+    raw = {k: int(v) for k, v in (sim.get("counts") or {}).items()}
+    le = {k: int(v) for k, v in (sim.get("counts_le") or {}).items()}
+    ok_raw = _orch._verify_counts(raw, token, exp, n_bits) if raw else None
+    ok_le = _orch._verify_counts(le, token, exp, n_bits) if le else None
+    now_ok = bool(ok_raw) or bool(ok_le)
+    stored = bool(sim.get("ok"))
+    if now_ok != stored:
+        raise SystemExit(
+            f"REVERIFY MISMATCH token={token}: stored ok={stored} but current "
+            f"contract gives ok={now_ok} (raw={ok_raw}, le={ok_le}). "
+            f"Report would be stale — refusing to build."
+        )
+    return now_ok
 
 
 def qasm(run_id):
@@ -59,6 +89,11 @@ bv = dict(
     opt=art(B, "optimize"), code=art(B, "code"), sim=art(B, "simulate"),
     qasm=qasm(B),
 )
+
+# Every "ok=True" printed in the report below is re-verified here against the
+# *current* verifier contract, not trusted from the frozen simulate.json flag.
+for _run in (grover, qpe, qft, bv):
+    reverify(_run["sim"])
 
 
 def top_counts(sim, k=3):
