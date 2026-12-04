@@ -46,6 +46,27 @@ from docx_helpers import (
 )
 import experience as exp
 
+
+def _load_pipeline_verifier():
+    """Load the pipeline orchestrator's analytic verifier under a private name.
+
+    Imported via importlib (not ``sys.path`` + ``import orchestrator``) so we do
+    NOT register ``sys.modules["orchestrator"]`` — that name belongs to the agent
+    orchestrator (``quantum/orchestrator/orchestrator.py``, ``MultiAgentOrchestrator``)
+    which other code/tests import. Caching the pipeline module here would shadow
+    it. The verifier module imports only stdlib at module level, so loading it
+    standalone is safe; we only ever call the pure ``_verify_counts``.
+    """
+    import importlib.util
+    path = HERE / "pipeline" / "orchestrator.py"
+    spec = importlib.util.spec_from_file_location("_qntelli_pipeline_verifier", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_orch = _load_pipeline_verifier()
+
 # ---------------------------------------------------------------------------
 # Algorithm metadata: title fragments, theory text, references, marked state.
 # This is the 'knowledge' the harness holds; numbers are computed separately.
@@ -552,6 +573,34 @@ def _le_counts(counts: dict[str, int], width: int | None = None) -> dict[str, in
     return le
 
 
+def _reverify_ok(sim: dict, raw_counts: dict[str, int]) -> bool:
+    """Recompute simulate-ok under the CURRENT verifier contract.
+
+    A published ``ok`` must equal what the live ``_verify_counts`` accepts on the
+    persisted readback (both endiannesses), not the frozen ``simulate.json``
+    flag — otherwise a verifier tightening could leave a report claiming ok=True
+    that the current contract would reject. Falls back to the stored flag only
+    when the run carries nothing to re-check (no token or no readback).
+    """
+    exp = sim.get("expected") or {}
+    token = exp.get("token")
+    stored = bool(sim.get("ok", False))
+    if not token or not raw_counts:
+        return stored
+    n_bits = int(exp.get("n_bits", 0))
+    le = {str(k): int(v) for k, v in (sim.get("counts_le") or {}).items()} \
+        if sim.get("counts_le") else _le_counts(raw_counts)
+    ok_raw = _orch._verify_counts(raw_counts, token, exp, n_bits)
+    ok_le = _orch._verify_counts(le, token, exp, n_bits) if le else None
+    now_ok = bool(ok_raw) or bool(ok_le)
+    if now_ok != stored:
+        raise SystemExit(
+            "REVERIFY MISMATCH token=%s: simulate.json ok=%s but current "
+            "contract gives ok=%s (raw=%s, le=%s). Refusing to emit a stale "
+            "report." % (token, stored, now_ok, ok_raw, ok_le))
+    return now_ok
+
+
 def _run_family(key: str) -> str:
     """Family prefix of a pipeline key, e.g. 'adder' for 'adder/3'."""
     return (key or "").split("/")[0]
@@ -590,7 +639,7 @@ def generate_run_report(run_id: str, out_path: str | os.PathLike | None = None) 
     exp = sim.get("expected") or code.get("expected") or {}
     counts = {str(k): int(v) for k, v in (sim.get("counts") or {}).items()}
     backend = sim.get("backend", "kunlun")
-    ok = bool(sim.get("ok", False))
+    ok = _reverify_ok(sim, counts)
     shots = sum(counts.values())
     bitstr = max(counts, key=counts.get) if counts else ""
 
