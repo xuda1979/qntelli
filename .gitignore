@@ -26,6 +26,20 @@ quantum/hardware/jobs.jsonl
 quantum/experience/*.json
 quantum/pipeline/runs/
 
+# ---- Reports: canonical deliverables are tracked; run artifacts are not ----
+# Keep the curated .docx/.pdf deliverables in reports/. Ignore timestamped run
+# dumps and generated intermediates so the deliverable set stays clean.
+reports/Case_Study_*_20[0-9][0-9][0-9][0-9]*-*.docx
+reports/artifacts/
+*.py.bak
+*.bak
+
+# ---- Scratch / crash / nested-archive artifacts ----
+*_crash*.jsonl
+*.qpy
+# Nested source archives duplicate their extracted directories; track the tree.
+integrated/**/*.zip
+
 # ---- OS / editor ----
 .DS_Store
 *.swp

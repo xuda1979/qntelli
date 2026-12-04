@@ -69,6 +69,14 @@
 
 ---
 
+## 📚 技术深度报告与交付物索引
+
+- **交付报告清单**：[`reports/README.md`](reports/README.md) — 规范化 `.docx`/`.pdf` 交付物、构建脚本与 PDF 生成方式。
+- **SOTA 电路复现报告**：[`integrated/sota_quantum_circuits/REPLICATION_REPORT.md`](integrated/sota_quantum_circuits/REPLICATION_REPORT.md)
+- **MIMO-OFDM 量子储备池结果报告**：[`integrated/sota_quantum_circuits/mimo_qrc/QRC_MIMO_RESULTS_REPORT.md`](integrated/sota_quantum_circuits/mimo_qrc/QRC_MIMO_RESULTS_REPORT.md)
+
+---
+
 ## qntelli 能做什么
 
 - **编写量子算法代码**：支持 **Qiskit**、**PennyLane**、**Cirq** 三种框架。
