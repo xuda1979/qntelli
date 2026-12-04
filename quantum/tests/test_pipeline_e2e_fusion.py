@@ -209,6 +209,15 @@ def main():
               expect_token="constant")
     verify_dj("deutsch-jozsa", params={"n_bits": 3, "kind": "constant1"},
               expect_token="constant")
+    verify_family(
+        "adder",
+        "add two n-bit classical inputs on an in-place quantum adder "
+        "(CDKM ripple-carry), a+b mod 2^n read from the a register",
+        {"n_bits": 3, "a_in": 2, "b_in": 3},
+        "adder",
+        # expected full register = (a+b) | (b << n) = 5 | (3<<3) = 29 = 011101
+        expect_peak="011101",
+    )
     verify_negative_controls()
 
 
