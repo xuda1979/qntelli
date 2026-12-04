@@ -874,9 +874,7 @@ def _verify_counts(counts: dict[str, int], token: str, expected: dict[str, Any],
         b_in = expected.get("b_in", 0)
         nbits = expected.get("n_bits", 0)
         want_full = wantsum | (b_in << nbits)
-        best = max(counts, key=counts.get)
-        return (int(best, 2) == want_full or
-                int(best[::-1], 2) == want_full)
+        return _peak_matches(want_full, 0.5)
     raise ValueError(f"_verify_counts: unknown token {token!r}")
 
 
