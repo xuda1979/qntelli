@@ -713,8 +713,12 @@ def generate_run_report(run_id: str, out_path: str | os.PathLike | None = None) 
             ("流水线模式", "全自动运行 %s（建模→生成→优化→代码→模拟）" % run_id),
             ("生成种子", "CDKM 模板（%s），模式 %s" % (gen.get("candidate"), gen.get("mode"))),
             ("优化器", "%s：%s" % (opt.get("method"), opt.get("note", ""))),
-            ("优化后线路", "%d 个 Toffoli 门，%d 个量子比特，TQ = %d（已校验）"
-             % (int(opt["toffoli"]), int(opt["qubits"]), int(opt["tq"]))),
+            # Derive the "verified" tag from the persisted certified flag rather
+            # than hard-coding it: a run whose Evolution never certified a
+            # candidate must not render "（已校验）".
+            ("优化后线路", "%d 个 Toffoli 门，%d 个量子比特，TQ = %d（%s）"
+             % (int(opt["toffoli"]), int(opt["qubits"]), int(opt["tq"]),
+                "已校验" if opt.get("certified") else "未校验")),
             ("验证结果", "%s 实机：%d 次采样 = %s₂（位反转后 %s₂ = %d = 和 | (b<<n)）；ok=%s"
              % (backend_pretty, shots, bitstr, best_le, want, ok)),
         ])

@@ -303,6 +303,65 @@ def test_empty_hardware_checks_no_false_claim():
               "reproduces the analytic reference" in full)
 
 
+def test_adder_certified_tag_derives_from_flag():
+    """The adder key-results line must render 已校验/未校验 from the persisted
+    ``optimize.certified`` flag, never a hard-coded "（已校验）". A run whose
+    Evolution never certified a candidate must not claim it was verified.
+
+    Pins report_gen.generate_run_report: the "优化后线路 ...TQ = N（...）"
+    cell's parenthetical must track ``opt.certified`` in both directions.
+    """
+    def _write_run(run_id, certified):
+        rd = rg.HERE / "pipeline" / "runs" / run_id
+        rd.mkdir(parents=True, exist_ok=True)
+        exp = {"n_bits": 3, "a_in": 2, "b_in": 3}
+        # a+b=5, b<<3=24 -> want=29=0b011101. Kunlun readback is bit-reversed:
+        # "101110" -> little-endian "011101" = 29. No token -> ok falls back
+        # to the stored flag, so this test isolates the certified-tag logic.
+        files = {
+            "model.json": {"key": "adder/3", "problem": "in-place adder",
+                           "params": {"n_bits": 3}},
+            "generate.json": {"key": "adder/3", "candidate": "CDKM", "mode": "auto"},
+            "optimize.json": {"method": "sota-evolution", "note": "",
+                              "toffoli": 5, "qubits": 7, "tq": 35,
+                              "certified": certified, "best_program": "p0",
+                              "evaluations": 1},
+            "code.json": {"qasm": "OPENQASM 2.0;", "width": 7, "expected": exp},
+            "simulate.json": {"counts": {"101110": 100}, "backend": "kunlun",
+                              "ok": True, "expected": exp},
+        }
+        for name, obj in files.items():
+            with open(rd / name, "w", encoding="utf-8") as f:
+                json.dump(obj, f)
+
+    def _full_text(out):
+        d = Document(out)
+        return "\n".join(p.text for p in d.paragraphs) + "\n" + "\n".join(
+            " | ".join(c.text for c in row.cells)
+            for t in d.tables for row in t.rows)
+
+    with tempfile.TemporaryDirectory() as td:
+        tdp = Path(td)
+        try:
+            _write_run("_certtag_true", True)
+            out_t = rg.generate_run_report("_certtag_true", tdp / "t.docx")
+            full_t = _full_text(out_t)
+            check("certified=True: key-results renders 已校验",
+                  "TQ = 35（已校验）" in full_t)
+
+            _write_run("_certtag_false", False)
+            out_f = rg.generate_run_report("_certtag_false", tdp / "f.docx")
+            full_f = _full_text(out_f)
+            check("certified=False: key-results renders 未校验",
+                  "TQ = 35（未校验）" in full_f)
+            check("certified=False: does NOT claim 已校验",
+                  "TQ = 35（已校验）" not in full_f)
+        finally:
+            import shutil
+            for rid in ("_certtag_true", "_certtag_false"):
+                shutil.rmtree(rg.HERE / "pipeline" / "runs" / rid, ignore_errors=True)
+
+
 def main():
     print("=== qntelli report-gen (qc.experiment.report) tests ===\n")
     test_report_structure()
@@ -313,6 +372,7 @@ def main():
     test_reverify_ok_guard_fires_on_drift()
     test_local_check_is_reverified_not_copied()
     test_empty_hardware_checks_no_false_claim()
+    test_adder_certified_tag_derives_from_flag()
     test_orchestrator_reporter_emits_docx()
     print(f"\n=== {PASS} passed, {FAIL} failed ===")
     return 1 if FAIL else 0
