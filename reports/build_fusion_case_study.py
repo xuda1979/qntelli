@@ -38,11 +38,17 @@ def reverify(sim):
     the raw counts under the live ``_verify_counts`` and, if it disagrees with
     the stored flag, fail the build loudly instead of publishing a stale claim.
     """
-    exp = sim["expected"]
+    exp = dict(sim["expected"])
     token = exp["token"]
-    n_bits = int(exp.get("n_bits", 0))
     raw = {k: int(v) for k, v in (sim.get("counts") or {}).items()}
     le = {k: int(v) for k, v in (sim.get("counts_le") or {}).items()}
+    # Resolve width for pre-edit runs whose expected lacks n_bits: the qft-phase
+    # branch of _verify_counts reads expected["n_bits"] internally, so n=0 would
+    # wrongly reject a valid readback. The readback key width equals the register
+    # width, so use it as the fallback and inject it into the copy.
+    n_bits = int(exp.get("n_bits") or (len(next(iter(raw))) if raw else 0))
+    if n_bits and not exp.get("n_bits"):
+        exp["n_bits"] = n_bits
     ok_raw = _orch._verify_counts(raw, token, exp, n_bits) if raw else None
     ok_le = _orch._verify_counts(le, token, exp, n_bits) if le else None
     now_ok = bool(ok_raw) or bool(ok_le)
