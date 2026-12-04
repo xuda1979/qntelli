@@ -771,8 +771,12 @@ def generate_run_report(run_id: str, out_path: str | os.PathLike | None = None) 
               ("生成模式", "%s（种子 %s）" % (gen.get("mode"), gen.get("candidate"))),
               ("验证结果", "%s 实机：%s；ok=%s" % (backend_pretty, sim.get("counts"), ok))]
         if opt.get("tq") is not None:
-            kr.append(("优化后成本", "Toffoli %s × 比特 %s，TQ = %s（已校验 %s）"
-                       % (opt.get("toffoli"), opt.get("qubits"), opt.get("tq"), opt.get("certified"))))
+            # Same rule as the adder branch: the "已校验" word is a verdict and
+            # must derive from the persisted certified flag, not be hard-coded
+            # before a value that may be None/False.
+            kr.append(("优化后成本", "Toffoli %s × 比特 %s，TQ = %s（%s）"
+                       % (opt.get("toffoli"), opt.get("qubits"), opt.get("tq"),
+                          "已校验" if opt.get("certified") else "未校验")))
         key_results(d, kr)
 
     # ---------------------------------------------------- Background & theory

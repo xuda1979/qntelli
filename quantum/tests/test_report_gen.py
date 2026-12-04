@@ -495,6 +495,58 @@ def test_adder_certified_tag_derives_from_flag():
                 shutil.rmtree(rg.HERE / "pipeline" / "runs" / rid, ignore_errors=True)
 
 
+def test_generic_certified_tag_derives_from_flag():
+    """The GENERIC (non-adder) key-results branch also renders a "（已校验 …）"
+    cost line. It previously hard-coded the "已校验" word ahead of a raw flag
+    value, so a run with certified=None/False would still read as "已校验".
+    The verdict word must derive from ``opt.certified`` in both directions,
+    same rule as the adder branch.
+    """
+    def _write_run(run_id, certified):
+        rd = rg.HERE / "pipeline" / "runs" / run_id
+        rd.mkdir(parents=True, exist_ok=True)
+        exp = {"n_bits": 2}
+        files = {
+            "model.json": {"key": "grover/4", "problem": "search",
+                           "params": {"n_bits": 2}},
+            "generate.json": {"key": "grover/4", "candidate": "tpl", "mode": "auto"},
+            "optimize.json": {"method": "qas", "note": "",
+                              "toffoli": 2, "qubits": 3, "tq": 6,
+                              "certified": certified},
+            "code.json": {"qasm": "OPENQASM 2.0;", "width": 3, "expected": exp},
+            "simulate.json": {"counts": {"11": 100}, "backend": "kunlun",
+                              "ok": True, "expected": exp},
+        }
+        for name, obj in files.items():
+            with open(rd / name, "w", encoding="utf-8") as f:
+                json.dump(obj, f)
+
+    def _full_text(out):
+        d = Document(out)
+        return "\n".join(p.text for p in d.paragraphs) + "\n" + "\n".join(
+            " | ".join(c.text for c in row.cells)
+            for t in d.tables for row in t.rows)
+
+    with tempfile.TemporaryDirectory() as td:
+        tdp = Path(td)
+        try:
+            _write_run("_gcert_true", True)
+            full_t = _full_text(rg.generate_run_report("_gcert_true", tdp / "t.docx"))
+            check("generic certified=True: renders （已校验）",
+                  "TQ = 6（已校验）" in full_t)
+
+            _write_run("_gcert_none", None)
+            full_n = _full_text(rg.generate_run_report("_gcert_none", tdp / "n.docx"))
+            check("generic certified=None: renders （未校验）",
+                  "TQ = 6（未校验）" in full_n)
+            check("generic certified=None: does NOT claim （已校验）",
+                  "TQ = 6（已校验）" not in full_n)
+        finally:
+            import shutil
+            for rid in ("_gcert_true", "_gcert_none"):
+                shutil.rmtree(rg.HERE / "pipeline" / "runs" / rid, ignore_errors=True)
+
+
 def test_verification_callout_verdict_follows_ok():
     """The Result-2 verification callout must not render "已验证" in a success
     box when the recomputed verdict is False. A failed run must show
@@ -549,6 +601,7 @@ def main():
     test_qpe_verified_label_follows_check()
     test_discussion_bullets_follow_real_check()
     test_adder_certified_tag_derives_from_flag()
+    test_generic_certified_tag_derives_from_flag()
     test_verification_callout_verdict_follows_ok()
     test_orchestrator_reporter_emits_docx()
     print(f"\n=== {PASS} passed, {FAIL} failed ===")
