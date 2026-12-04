@@ -369,7 +369,17 @@ def generate_report(ctx: dict, out_path: str | os.PathLike, title: str | None = 
                 ["SDK (delivered code)", ctx.get("code_sdk", meta["sdk"] if meta else "")]],
                caption="Table 3 - Harness verification outcome")
     v = ctx.get("verify", "") or ""
-    callout(d, "VERIFIED: %s." % v, kind="success")
+    # The verdict word and styling must follow a real check, not be rendered
+    # unconditionally: a live orchestrator run whose reference check fails sets
+    # verify="mismatch: ...", and a report must not label that "VERIFIED" in a
+    # success callout. Prefer the explicit verify_ok flag; contexts that predate
+    # it (the harness only calls this builder for verified runs and writes a
+    # "mismatch:" detail on failure) fall back to the detail prefix.
+    _vok = ctx.get("verify_ok")
+    if _vok is None:
+        _vok = not v.lower().startswith("mismatch")
+    callout(d, ("VERIFIED: %s." if _vok else "UNVERIFIED: %s.") % v,
+            kind="success" if _vok else "warning")
 
     # QAS optimisation (if present)
     if ctx.get("qas_table"):

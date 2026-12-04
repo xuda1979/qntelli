@@ -303,6 +303,54 @@ def test_empty_hardware_checks_no_false_claim():
               "reproduces the analytic reference" in full)
 
 
+def test_verify_callout_follows_real_check():
+    """The legacy builder's verification callout must follow a real check, not
+    render "VERIFIED" unconditionally. The live orchestrator sets
+    verify="mismatch: ..." when its reference check fails; that run must render
+    UNVERIFIED, not "VERIFIED: mismatch: ..." in a success callout. Pin both
+    directions: explicit verify_ok False -> UNVERIFIED, True -> VERIFIED, and
+    the no-flag fallback keys off the "mismatch" detail prefix.
+    """
+    def _full(doc):
+        return "\n".join(p.text for p in doc.paragraphs) + "\n" + "\n".join(
+            " | ".join(c.text for c in row.cells)
+            for t in doc.tables for row in t.rows)
+
+    # Explicit failed check -> must render UNVERIFIED, never VERIFIED.
+    bad = _ctx()
+    bad["verify"] = "mismatch: peak 0.40 below tol"
+    bad["verify_ok"] = False
+    with tempfile.TemporaryDirectory() as td:
+        out = rg.generate_report(bad, Path(td) / "r.docx")
+        full = _full(Document(out))
+        check("verify_ok=False renders UNVERIFIED", "UNVERIFIED" in full)
+        check("verify_ok=False does not render VERIFIED:",
+              "VERIFIED:" not in full.replace("UNVERIFIED:", ""))
+
+    # Explicit passed check -> VERIFIED.
+    good = _ctx()
+    good["verify"] = "peak valid (all reference states within tol=0.080)"
+    good["verify_ok"] = True
+    with tempfile.TemporaryDirectory() as td:
+        out = rg.generate_report(good, Path(td) / "r.docx")
+        full = _full(Document(out))
+        check("verify_ok=True renders VERIFIED", "VERIFIED:" in full)
+        check("verify_ok=True does not render UNVERIFIED", "UNVERIFIED" not in full)
+
+    # No explicit flag: fall back to the detail-string prefix.
+    legacy_bad = _ctx()
+    legacy_bad["verify"] = "mismatch: peak 0.40 below tol"
+    with tempfile.TemporaryDirectory() as td:
+        out = rg.generate_report(legacy_bad, Path(td) / "r.docx")
+        check("no-flag mismatch detail renders UNVERIFIED",
+              "UNVERIFIED" in _full(Document(out)))
+    legacy_good = _ctx()  # has a "peak=..." detail, no flag
+    with tempfile.TemporaryDirectory() as td:
+        out = rg.generate_report(legacy_good, Path(td) / "r.docx")
+        check("no-flag peak detail renders VERIFIED",
+              "VERIFIED:" in _full(Document(out)))
+
+
 def test_adder_certified_tag_derives_from_flag():
     """The adder key-results line must render 已校验/未校验 from the persisted
     ``optimize.certified`` flag, never a hard-coded "（已校验）". A run whose
@@ -412,6 +460,7 @@ def main():
     test_reverify_ok_guard_fires_on_drift()
     test_local_check_is_reverified_not_copied()
     test_empty_hardware_checks_no_false_claim()
+    test_verify_callout_follows_real_check()
     test_adder_certified_tag_derives_from_flag()
     test_verification_callout_verdict_follows_ok()
     test_orchestrator_reporter_emits_docx()

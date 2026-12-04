@@ -426,8 +426,10 @@ class MultiAgentOrchestrator:
             tol = 0.08 if self.experiment != "qft" else 0.001
             ok, msg = _check_probs(self._sim_state, ref, tol)
             ctx["verify"] = ("peak valid (all reference states within tol=%.3f)" % tol) if ok else ("mismatch: " + msg)
+            ctx["verify_ok"] = bool(ok)
         else:
             ctx["verify"] = "no simulation state captured"
+            ctx["verify_ok"] = False
         # QAS result, when present.
         qas = self._qas_state or {}
         cands = qas.get("candidates") or []
