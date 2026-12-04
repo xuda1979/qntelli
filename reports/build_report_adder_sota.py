@@ -14,6 +14,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from docx_helpers import (new_doc, h1, h2, para, bullet, numbered, code_table,
                           data_table, kv_table, callout, reference_list, key_results)
+sys.path.insert(0, os.path.abspath(os.path.join(HERE, os.pardir, "quantum", "pipeline")))
+import orchestrator as _orch  # noqa: E402
 
 RUN_DIR = os.path.join(HERE, "..", "quantum", "pipeline", "runs", "20261203-021859-438032")
 
@@ -21,6 +23,31 @@ RUN_DIR = os.path.join(HERE, "..", "quantum", "pipeline", "runs", "20261203-0218
 def load(name):
     with open(os.path.join(RUN_DIR, name)) as f:
         return json.load(f)
+
+
+def reverify(sim):
+    """Recompute ok from the persisted readback under the *current* verifier.
+
+    The report must not print the frozen simulate.json ok flag; if the contract
+    tightens later a stored ok=True could go stale. Fail the build loudly when
+    the recomputed result disagrees with the stored flag.
+    """
+    exp = sim["expected"]
+    token = exp["token"]
+    n_bits = int(exp.get("n_bits", 0))
+    raw = {k: int(v) for k, v in (sim.get("counts") or {}).items()}
+    le = {k: int(v) for k, v in (sim.get("counts_le") or {}).items()}
+    ok_raw = _orch._verify_counts(raw, token, exp, n_bits) if raw else None
+    ok_le = _orch._verify_counts(le, token, exp, n_bits) if le else None
+    now_ok = bool(ok_raw) or bool(ok_le)
+    stored = bool(sim.get("ok"))
+    if now_ok != stored:
+        raise SystemExit(
+            f"REVERIFY MISMATCH token={token}: stored ok={stored} but current "
+            f"contract gives ok={now_ok} (raw={ok_raw}, le={ok_le}). "
+            f"Report would be stale — refusing to build."
+        )
+    return now_ok
 
 
 def main():
@@ -150,13 +177,14 @@ def main():
          f"反转后 010011₂ 的数值 {le} 恰为期望的 (a+b) | (b<<n) = {a_in+b_in} | ({b_in}<<{n}) "
          f"= {want}。按常规小端读法解析反转串的寄存器：a = 低 {n} 位 = {reg_a}（与期望和 "
          f"{a_in+b_in} 一致），b = 高 {n} 位 = {reg_b}（保持不变）。")
+    sim_ok = reverify(sim)  # recomputed under the live contract, not the frozen flag
     data_table(doc, ["指标", "值"],
                [["验证阶段", "simulate"],
                 ["后端", sim["backend"] + "（真实云端，aihuanxin.cn）"],
                 ["期望（token）", exp["token"]],
                 ["a_in, b_in, n_bits", f"{a_in}, {b_in}, {n}"],
                 ["期望和", f"({a_in}+{b_in}) mod 2^{n} = {want & ((1 << n) - 1)}"],
-                ["ok", str(sim["ok"])]],
+                ["ok", str(sim_ok)]],
                caption="表 3 - 智能体验证结果",
                col_widths=[5.0, 4.0])
     callout(doc, f"已验证：昆仑实机 1024/1024 次采样 = 110010₂（位反转后 010011₂ = 19 = "
