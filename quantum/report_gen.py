@@ -855,14 +855,21 @@ def generate_run_report(run_id: str, out_path: str | os.PathLike | None = None) 
                 ["ok", str(ok)]],
                caption="表 3 - 智能体验证结果",
                col_widths=[5.0, 4.0])
+    # The verdict word and styling must follow the recomputed ``ok`` flag: a
+    # run whose readback the current contract rejects must not render
+    # "已验证" in a success callout. Gate both the wording and the kind.
     if is_adder:
-        callout(d, "已验证：%s 实机 %s 次采样 = %s₂（位反转后 %s₂ = %d = (%d+%d) | (%d<<%d)，"
+        callout(d, ("已验证" if ok else "未通过验证")
+                   + "：%s 实机 %s 次采样 = %s₂（位反转后 %s₂ = %d = (%d+%d) | (%d<<%d)，"
                    "a 寄存器得和 %d、b 寄存器保持 %d），ok=%s。"
                    % (backend_pretty, ("%d/%d" % (shots, shots)) if ok else "部分", bitstr,
-                      best_le, want, a_in, b_in, b_in, n, reg_a, reg_b, ok), kind="success")
+                      best_le, want, a_in, b_in, b_in, n, reg_a, reg_b, ok),
+                   kind="success" if ok else "warning")
     else:
-        callout(d, "已验证：%s 实机测量 %s，与解析参考 %s 一致，ok=%s。"
-                   % (backend_pretty, sim.get("counts"), best_le, ok), kind="success")
+        callout(d, ("已验证" if ok else "未通过验证")
+                   + "：%s 实机测量 %s，与解析参考 %s 复核，ok=%s。"
+                   % (backend_pretty, sim.get("counts"), best_le, ok),
+                   kind="success" if ok else "warning")
 
     # ---------------------------------------------------- Result 3: optimization
     if is_adder:

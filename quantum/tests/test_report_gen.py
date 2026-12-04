@@ -362,6 +362,46 @@ def test_adder_certified_tag_derives_from_flag():
                 shutil.rmtree(rg.HERE / "pipeline" / "runs" / rid, ignore_errors=True)
 
 
+def test_verification_callout_verdict_follows_ok():
+    """The Result-2 verification callout must not render "已验证" in a success
+    box when the recomputed verdict is False. A failed run must show
+    "未通过验证" instead. Same unbacked-claim class as the vacuous-all() bugs.
+
+    Pins report_gen.generate_run_report's Result-2 callout: the verdict word and
+    kind track the ``ok`` flag rather than being hard-coded to success.
+    """
+    rd = rg.HERE / "pipeline" / "runs" / "_callout_fail"
+    rd.mkdir(parents=True, exist_ok=True)
+    exp = {"n_bits": 3, "a_in": 2, "b_in": 3}
+    # Wrong readback vs stored ok=False: no token -> ok honours the flag.
+    files = {
+        "model.json": {"key": "adder/3", "problem": "in-place adder",
+                       "params": {"n_bits": 3}},
+        "generate.json": {"key": "adder/3", "candidate": "CDKM", "mode": "auto"},
+        "optimize.json": {"method": "sota-evolution", "note": "",
+                          "toffoli": 5, "qubits": 7, "tq": 35,
+                          "certified": True, "best_program": "p0", "evaluations": 1},
+        "code.json": {"qasm": "OPENQASM 2.0;", "width": 7, "expected": exp},
+        "simulate.json": {"counts": {"000000": 100}, "backend": "kunlun",
+                          "ok": False, "expected": exp},
+    }
+    try:
+        for name, obj in files.items():
+            with open(rd / name, "w", encoding="utf-8") as f:
+                json.dump(obj, f)
+        with tempfile.TemporaryDirectory() as td:
+            out = rg.generate_run_report("_callout_fail", Path(td) / "f.docx")
+            d = Document(out)
+            full = "\n".join(p.text for p in d.paragraphs) + "\n" + "\n".join(
+                " | ".join(c.text for c in row.cells)
+                for t in d.tables for row in t.rows)
+        check("ok=False: callout renders 未通过验证", "未通过验证" in full)
+        check("ok=False: callout does NOT claim 已验证", "已验证" not in full)
+    finally:
+        import shutil
+        shutil.rmtree(rd, ignore_errors=True)
+
+
 def main():
     print("=== qntelli report-gen (qc.experiment.report) tests ===\n")
     test_report_structure()
@@ -373,6 +413,7 @@ def main():
     test_local_check_is_reverified_not_copied()
     test_empty_hardware_checks_no_false_claim()
     test_adder_certified_tag_derives_from_flag()
+    test_verification_callout_verdict_follows_ok()
     test_orchestrator_reporter_emits_docx()
     print(f"\n=== {PASS} passed, {FAIL} failed ===")
     return 1 if FAIL else 0
