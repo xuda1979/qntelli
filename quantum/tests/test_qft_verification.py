@@ -59,6 +59,14 @@ def test_qft_phase():
     check("missing n_bits rejected",
           o._verify_counts(real, "qft-phase", {}, 0) is False)
 
+    # Root-fix guard: the branch must honour the n_bits ARGUMENT (like every
+    # other token), not only expected["n_bits"]. A pre-edit run whose expected
+    # omits n_bits is judged at the caller-resolved width (readback key width
+    # == register width) instead of n=0. This is what let the false-reject
+    # recur in four report guards; pin the verifier behaviour directly.
+    check("n_bits argument honoured when expected omits it",
+          o._verify_counts(real, "qft-phase", {}, 3) is True)
+
 
 if __name__ == "__main__":
     test_qft_phase()
