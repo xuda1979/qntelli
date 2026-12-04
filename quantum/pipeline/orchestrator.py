@@ -800,14 +800,26 @@ def _verify_counts(counts: dict[str, int], token: str, expected: dict[str, Any],
     """Verify counts against the plan's analytic predicate (both endiannesses)."""
     if not counts:
         return False
+    total = sum(counts.values())
+
+    def _peak_matches(target: int, min_frac: float) -> bool:
+        """True iff a basis key equal to ``target`` is the readback argmax AND
+        carries at least ``min_frac`` of all shots.  The fraction guard rejects
+        a near-uniform readback that would otherwise pass on a noise-won argmax
+        (probability ~ (1/2^n) per state), so ``ok=True`` means the target is
+        actually *dominant*, not merely the tallest of many equal bars."""
+        best = max(counts, key=counts.get)
+        if not (int(best, 2) == target or int(best[::-1], 2) == target):
+            return False
+        # Count the whole target equivalence class (either endianness).
+        hit = sum(v for k, v in counts.items()
+                  if int(k, 2) == target or int(k[::-1], 2) == target)
+        return total > 0 and hit / total >= min_frac
+
     if token == "secret":
-        secret = expected["secret"]
-        best = max(counts, key=counts.get)
-        return int(best, 2) == secret or int(best[::-1], 2) == secret
+        return _peak_matches(expected["secret"], 0.5)
     if token == "marked":
-        marked = expected["marked"]
-        best = max(counts, key=counts.get)
-        return int(best, 2) == marked or int(best[::-1], 2) == marked
+        return _peak_matches(expected["marked"], 0.5)
     if token == "constant":
         p0 = sum(v for k, v in counts.items() if int(k, 2) == 0) / max(1, sum(counts.values()))
         return p0 > 0.5
@@ -851,8 +863,9 @@ def _verify_counts(counts: dict[str, int], token: str, expected: dict[str, Any],
         # key must equal expected_peak.  Falls back to both-endianness on the
         # raw dict when counts_le is not supplied (local Aer pre-check).
         peak = expected["expected_peak"]
-        best = max(counts, key=counts.get)
-        return int(best, 2) == peak or int(best[::-1], 2) == peak
+        if not _peak_matches(peak, 0.5):
+            return False
+        return True
     if token == "adder":
         # The creg is (a|b) concatenated little-endian; Kunlun returns
         # bit-reversed keys, so check both endiannesses. The full readback must

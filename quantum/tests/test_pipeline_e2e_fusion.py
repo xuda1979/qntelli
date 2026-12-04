@@ -94,6 +94,39 @@ def verify_family(name, problem, params, template, *, expect_peak=None,
         check(f"{name}: near-uniform (TVD<=0.15)", tvd <= 0.15, f"TVD={tvd:.3f}")
 
 
+def verify_negative_controls():
+    """The verifier must REJECT a near-uniform readback whose argmax only wins
+    the target by noise.  Without the peak-dominance guard, ``ok=True`` would
+    rubber-stamp a dead/decoupled circuit that reads back uniform (prob ~1/2^n
+    that the target happens to be the tallest bar).  These are the negative
+    controls that make the positive family checks meaningful."""
+    print("NEG-controls")
+    # secret: 16 uniform bars, secret 1011 nudged to argmax by a single shot.
+    noise_s = {format(i, "04b"): 62 for i in range(16)}
+    noise_s["1011"] = 63
+    check("secret: uniform readback with noise-won argmax rejected",
+          o._verify_counts(noise_s, "secret", {"secret": 11, "n_bits": 4}, 4)
+          is False)
+    # marked: same shape for grover's target.
+    noise_m = {format(i, "04b"): 62 for i in range(16)}
+    noise_m["1001"] = 63
+    check("marked: uniform readback with noise-won argmax rejected",
+          o._verify_counts(noise_m, "marked", {"marked": 9, "n_bits": 4}, 4)
+          is False)
+    # qpe-phase: 8 uniform bars, expected peak 5 nudged to argmax by one shot.
+    noise_q = {format(i, "03b"): 128 for i in range(8)}
+    noise_q["101"] = 129
+    check("qpe-phase: uniform readback with noise-won argmax rejected",
+          o._verify_counts(noise_q, "qpe-phase",
+                           {"expected_peak": 5, "n_bits": 3}, 3)
+          is False)
+    # Positive control: a truly dominant target still passes.
+    dom = {"1011": 1000, "1010": 24}
+    check("secret: dominant target still accepted",
+          o._verify_counts(dom, "secret", {"secret": 11, "n_bits": 4}, 4)
+          is True)
+
+
 def main():
     verify_family(
         "grover",
@@ -126,6 +159,7 @@ def main():
         "qft",
         expect_uniform_dim=8,
     )
+    verify_negative_controls()
 
 
 if __name__ == "__main__":
