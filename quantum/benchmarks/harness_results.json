@@ -11589,11 +11589,201 @@
         "pass": true,
         "detail": "ok"
       }
+    },
+    {
+      "task": "bell_qiskit",
+      "pass": true,
+      "detail": {
+        "actual": {
+          "00": 0.4999999999999999,
+          "11": 0.4999999999999999
+        },
+        "expected": {
+          "00": 0.5,
+          "11": 0.5
+        },
+        "stage": "check",
+        "pass": true,
+        "detail": "ok"
+      }
+    },
+    {
+      "task": "ghz3_qiskit",
+      "pass": true,
+      "detail": {
+        "actual": {
+          "000": 0.4999999999999999,
+          "111": 0.4999999999999999
+        },
+        "expected": {
+          "000": 0.5,
+          "111": 0.5
+        },
+        "stage": "check",
+        "pass": true,
+        "detail": "ok"
+      }
+    },
+    {
+      "task": "bell_pennylane",
+      "pass": true,
+      "detail": {
+        "actual": {
+          "00": 0.50075,
+          "11": 0.49925
+        },
+        "expected": {
+          "00": 0.5,
+          "11": 0.5
+        },
+        "stage": "check",
+        "pass": true,
+        "detail": "ok"
+      }
+    },
+    {
+      "task": "qft3_qiskit",
+      "pass": true,
+      "detail": {
+        "actual": {
+          "000": 0.12499999999999994,
+          "001": 0.12499999999999994,
+          "010": 0.12499999999999994,
+          "011": 0.12499999999999994,
+          "100": 0.12499999999999994,
+          "101": 0.12499999999999994,
+          "110": 0.12499999999999994,
+          "111": 0.12499999999999994
+        },
+        "expected": {
+          "000": 0.125,
+          "001": 0.125,
+          "010": 0.125,
+          "011": 0.125,
+          "100": 0.125,
+          "101": 0.125,
+          "110": 0.125,
+          "111": 0.125
+        },
+        "stage": "check",
+        "pass": true,
+        "detail": "ok"
+      }
+    },
+    {
+      "task": "deutsch_jozsa_single_qiskit",
+      "pass": true,
+      "detail": {
+        "actual": {
+          "1": 1.0
+        },
+        "expected": {
+          "1": 1.0
+        },
+        "stage": "check",
+        "pass": true,
+        "detail": "ok"
+      }
+    },
+    {
+      "task": "bell_qiskit",
+      "pass": true,
+      "detail": {
+        "actual": {
+          "00": 0.4999999999999999,
+          "11": 0.4999999999999999
+        },
+        "expected": {
+          "00": 0.5,
+          "11": 0.5
+        },
+        "stage": "check",
+        "pass": true,
+        "detail": "ok"
+      }
+    },
+    {
+      "task": "ghz3_qiskit",
+      "pass": true,
+      "detail": {
+        "actual": {
+          "000": 0.4999999999999999,
+          "111": 0.4999999999999999
+        },
+        "expected": {
+          "000": 0.5,
+          "111": 0.5
+        },
+        "stage": "check",
+        "pass": true,
+        "detail": "ok"
+      }
+    },
+    {
+      "task": "bell_pennylane",
+      "pass": true,
+      "detail": {
+        "actual": {
+          "11": 0.50325,
+          "00": 0.49675
+        },
+        "expected": {
+          "00": 0.5,
+          "11": 0.5
+        },
+        "stage": "check",
+        "pass": true,
+        "detail": "ok"
+      }
+    },
+    {
+      "task": "qft3_qiskit",
+      "pass": true,
+      "detail": {
+        "actual": {
+          "000": 0.12499999999999994,
+          "001": 0.12499999999999994,
+          "010": 0.12499999999999994,
+          "011": 0.12499999999999994,
+          "100": 0.12499999999999994,
+          "101": 0.12499999999999994,
+          "110": 0.12499999999999994,
+          "111": 0.12499999999999994
+        },
+        "expected": {
+          "000": 0.125,
+          "001": 0.125,
+          "010": 0.125,
+          "011": 0.125,
+          "100": 0.125,
+          "101": 0.125,
+          "110": 0.125,
+          "111": 0.125
+        },
+        "stage": "check",
+        "pass": true,
+        "detail": "ok"
+      }
+    },
+    {
+      "task": "deutsch_jozsa_single_qiskit",
+      "pass": true,
+      "detail": {
+        "actual": {
+          "1": 1.0
+        },
+        "expected": {
+          "1": 1.0
+        },
+        "stage": "check",
+        "pass": true,
+        "detail": "ok"
+      }
     }
   ],
   "summary": {
-    "passes": 610,
-    "total": 610,
+    "passes": 620,
+    "total": 620,
     "rate": 1.0
   }
 }

@@ -78,8 +78,11 @@ def main():
         ("流水线模式", "全自动运行 20261203-021859-438032（建模→生成→优化→代码→模拟）"),
         ("生成种子", "CDKM 模板（cdkm_n3），模式 sota-template"),
         ("优化器", "sota_harness 演化：Mbu/AncillaPack/RedundantPairElim 变异子，按 TQ 择优"),
-        ("优化后线路", "4 个 Toffoli 门，7 个量子比特，TQ = 28（已校验）"),
-        ("验证结果", "昆仑实机模拟：1024/1024 次 = 110010₂（位反转后 010011₂ = 和 3 | (b<<3)）；ok=true"),
+        ("优化后线路", "%d 个 Toffoli 门，%d 个量子比特，TQ = %d（%s）"
+         % (opt["toffoli"], opt["qubits"], opt["tq"],
+            "已校验" if bool(opt.get("certified")) else "未校验")),
+        ("验证结果", "昆仑实机模拟：1024/1024 次 = 110010₂（位反转后 010011₂ = 和 3 | (b<<3)）；ok=%s"
+         % str(reverify(sim)).lower()),
     ])
 
     # ---------------------------------------------------- Background & theory
@@ -143,8 +146,9 @@ def main():
          f"并在真实量子模拟器上确认结果。")
 
     # ---------------------------------------------------- Result 1: code
-    h1(doc, "4. 结果一——已校验代码")
-    para(doc, "演化后最优且通过校验的程序（Builder 源码，p0002）：", bold=True)
+    h1(doc, "4. 结果一——" + ("已校验代码" if bool(opt.get("certified")) else "优化代码（未通过校验）"))
+    para(doc, "演化后" + ("最优且通过校验的程序" if bool(opt.get("certified")) else
+                          "最优候选程序（未通过校验）") + "（Builder 源码，p0002）：", bold=True)
     code_table(doc, opt["best_source"], "最优程序源码（sota_harness Builder DSL）")
     para(doc, "交付给模拟器的 OpenQASM 2.0 线路（7 个量子比特，6 个经典位）：", bold=True)
     code_table(doc, code["qasm"], "优化后的加法器线路（OpenQASM 2.0）")
@@ -165,6 +169,7 @@ def main():
          f"= {want}。按常规小端读法解析反转串的寄存器：a = 低 {n} 位 = {reg_a}（与期望和 "
          f"{a_in+b_in} 一致），b = 高 {n} 位 = {reg_b}（保持不变）。")
     sim_ok = reverify(sim)  # recomputed under the live contract, not the frozen flag
+    cert = bool(opt.get("certified"))  # the optimizer's certify verdict, not a constant
     data_table(doc, ["指标", "值"],
                [["验证阶段", "simulate"],
                 ["后端", sim["backend"] + "（真实云端，aihuanxin.cn）"],
@@ -174,8 +179,10 @@ def main():
                 ["ok", str(sim_ok)]],
                caption="表 3 - 智能体验证结果",
                col_widths=[5.0, 4.0])
-    callout(doc, f"已验证：昆仑实机 1024/1024 次采样 = 110010₂（位反转后 010011₂ = 19 = "
-                 f"(1+2) | (2<<3)，a 寄存器得和 3、b 寄存器保持 2），ok=true。", kind="success")
+    callout(doc, ("已验证" if sim_ok else "未通过验证") +
+            f"：昆仑实机 1024/1024 次采样 = 110010₂（位反转后 010011₂ = 19 = "
+            f"(1+2) | (2<<3)，a 寄存器得和 3、b 寄存器保持 2），ok={str(sim_ok).lower()}。",
+            kind="success" if sim_ok else "warning")
 
     # ---------------------------------------------------- Result 3: optimization
     h1(doc, "6. 结果三——线路优化成果")
@@ -183,14 +190,16 @@ def main():
                [["Toffoli 门数", "5（2n−1）", "4"],
                 ["量子比特数", "7", "7"],
                 ["TQ（Toffoli × 比特）", "35", "28"],
-                ["校验通过（干净退计算）", "是", "是"]],
+                ["校验通过（干净退计算）", "是", "是" if cert else "否"]],
                caption="表 4 - 优化成果（sota_harness 演化）",
                col_widths=[5.0, 2.6, 2.6])
     para(doc,
          "演化共评估 2 个程序（种子 p0002 在首次约简后即晋级）；RedundantPairElim 在 carry 链中"
          "删除了一对 Toffoli 门，且 ancilla 始终保持干净。20% 的 Toffoli 门数下降是 CDKM 家族"
          "的典型结果；这些变异子可泛化到任意 Toffoli 网络家族，这正是 sota_quantum_circuits "
-         "集成支撑『自动创建并优化量子算法』目标的基础。")
+         "集成支撑『自动创建并优化量子算法』目标的基础。" if cert else
+         "演化已完成，但最优候选未通过校验（干净退计算）；其门数/成本数据仅作记录，"
+         "不构成已校验的最优实现。")
 
     # ----------------------------------------------------------------- References
     h1(doc, "参考文献")
