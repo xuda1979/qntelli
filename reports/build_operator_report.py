@@ -17,6 +17,8 @@ sys.path.insert(0, HERE)
 QNT = os.path.abspath(os.path.join(HERE, os.pardir))
 from docx_helpers import (new_doc, h1, h2, para, bullet, numbered, data_table,
                           kv_table, callout, reference_list, key_results)
+sys.path.insert(0, os.path.join(QNT, "quantum", "pipeline"))
+import orchestrator as _orch  # noqa: E402
 
 
 def _read_json(path):
@@ -26,6 +28,32 @@ def _read_json(path):
             return json.load(f)
     except Exception:
         return None
+
+
+def reverify(sim):
+    """Re-run the current verifier on a persisted readback.
+
+    Mirrors build_fusion_case_study.reverify: the report must not trust the
+    frozen ``ok`` flag in simulate.json, since a later contract tightening could
+    make the published ok=true stale. Recompute ok from raw counts under the
+    live ``_verify_counts`` and fail the build loudly on any mismatch.
+    """
+    exp = sim["expected"]
+    token = exp["token"]
+    n_bits = int(exp.get("n_bits", 0))
+    raw = {k: int(v) for k, v in (sim.get("counts") or {}).items()}
+    le = {k: int(v) for k, v in (sim.get("counts_le") or {}).items()}
+    ok_raw = _orch._verify_counts(raw, token, exp, n_bits) if raw else None
+    ok_le = _orch._verify_counts(le, token, exp, n_bits) if le else None
+    now_ok = bool(ok_raw) or bool(ok_le)
+    stored = bool(sim.get("ok"))
+    if now_ok != stored:
+        raise SystemExit(
+            f"REVERIFY MISMATCH token={token}: stored ok={stored} but current "
+            f"contract gives ok={now_ok} (raw={ok_raw}, le={ok_le}). "
+            f"Report would be stale — refusing to build."
+        )
+    return now_ok
 
 
 def _fmt_ts(ts):
@@ -93,8 +121,10 @@ def load_snapshot():
         sp = os.path.join(QNT, "quantum", "pipeline", "runs", run_id, "simulate.json")
         s = _read_json(sp)
         if isinstance(s, dict):
+            # ok is recomputed under the live contract, not trusted from file
+            ok_now = reverify(s) if s.get("expected") else bool(s.get("ok"))
             snap["runs"][key] = {
-                "run_id": run_id, "ok": s.get("ok"),
+                "run_id": run_id, "ok": ok_now,
                 "backend": s.get("backend"), "best": s.get("best"),
                 "best_le": s.get("best_le"),
             }
