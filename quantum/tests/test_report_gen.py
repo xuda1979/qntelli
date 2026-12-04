@@ -282,6 +282,8 @@ def test_empty_hardware_checks_no_false_claim():
             for t in d.tables for row in t.rows)
         check("empty checks: no 'reproduces the analytic reference' claim",
               "reproduces the analytic reference" not in full)
+        check("empty checks: no 'verified against the analytic reference' callout",
+              "verified against the analytic reference" not in full)
         check("empty checks: renders honest 'reported honestly' verdict",
               "reported honestly from the emulator tier" in full)
 

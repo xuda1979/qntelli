@@ -412,8 +412,12 @@ def generate_report(ctx: dict, out_path: str | os.PathLike, title: str | None = 
         para(d, hw.get("detail") or "Vendor-compiled native circuit executed on the emulator tier with offline physics sampling."
              " A QPU submission is always credential- AND opt-in gated — the honest tier ladder never conflates "
              "simulation / emulator / real hardware.")
+        # Same vacuous-pass guard as _discussion: all(...) over an empty/None
+        # checks dict is True, so a scalar-phase family (QPE, checks={}) must
+        # not claim "verified against the analytic reference" with zero checks.
+        _hw_ok = bool(checks) and all(c.get("ok") for c in checks.values())
         callout(d, "Hardware emulator: %s (tier=%s) — %s." % (hw.get("device"), hw.get("tier"),
-                "verified against the analytic reference" if all(c.get("ok") for c in (checks or {}).values()) else
+                "verified against the analytic reference" if _hw_ok else
                 "reported from the honest tier ladder"), kind="info")
 
     # Experience harvesting
