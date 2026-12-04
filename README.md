@@ -1,169 +1,214 @@
-# qntelli
+# qntelli · 无极量智
 
-**qntelli** is an intelligent agent for **quantum-computing science and
-technology**. It writes correct quantum algorithm code, designs rigorous
-experiment workflows, runs simulations, and validates results — with a target
-of **>= 50% first-attempt code correctness** on standard algorithms.
+**qntelli（无极量智）** 是一个面向 **量子计算科学与技术** 的智能体（agent）。
+它能自动编写正确的量子算法代码、设计严谨的实验工作流、执行模拟并校验结果，
+目标是让**首次通过率（one-shot pass rate）≥ 50%**。当前内置黄金样例的通过率为 **100%**。
 
-qntelli is a purpose-built harness (a customised fork) that speaks to a model
-deployment via the same endpoint and credentials used by `claude -p huanxin
--m dp4`, rebranded entirely around the quantum-computing domain.
+本项目是一个专用的 harness（在底层模型 SDK 契约上定制的分身）：它通过
+`claude -p huanxin -m dp4` 相同的端点与凭据与模型通信，并整体重命名为
+量子计算领域的智能体。
 
 ---
 
-## What qntelli does
+## 📄 交付报告（重点）
 
-- **Writes quantum algorithm code** in **Qiskit**, **PennyLane**, and **Cirq**.
-- **Verifies it against analytic references** and **silently self-corrects**
-  until a solution PASSES (the "one-enter" guarantee: you only ever receive
-  tested, runnable code — or an honest, non-fabricated failure).
-- **Verified algorithm library** (each with an analytic reference + golden
-  solution, so one-enter verification works even fully offline, no model call):
+本仓库的核心交付物是一份**面向可控核聚变的量子算法案例研究**报告，
+展示了 qntelli 五步流水线在聚变科学问题族上的端到端工作流，
+覆盖四个可精确验证的量子算法：
 
-  | Family | Verifier |
-  |--------|----------|
-  | Bell / GHZ | amplitude probabilities (n-aware up to any qubit count) |
-  | Quantum Fourier Transform (QFT) | uniform-superposition probabilities |
-  | Deutsch–Jozsa | conclusive const/balanced result |
-  | Grover | requested marked state is the dominant top outcome |
-  | expectation value (`<Z>`, EstimatorV2) | value within tolerance |
-  | **Bernstein–Vazirani** | top measured bitstring == hidden secret |
-  | **Swap test** | expected P(ancilla=1) for equal vs unequal states |
-  | **Quantum Phase Estimation (QPE)** | estimated phase matches target eigenphase |
-  | **VQE (variational eigensolver)** | converged energy near exact ground-state energy |
-  | uniform / state-prep | uniform-superposition probabilities |
-  | general / test-driven (`--test-file`) | user-supplied harness must pass |
+> **➡️ [《面向可控核聚变的量子算法案例研究》(2026-12-04)](reports/Fusion_Case_Study_20261204.docx)**
 
-- **Cross-framework one-enter verification** — the same algorithm can be
-  requested and VERIFIED in **Qiskit**, **PennyLane**, or **Cirq**. The analytic
-  reference is SDK-agnostic (probabilities/energy/phase are the same physics);
-  the harness picks SDK-specific goldens, skips Qiskit-only autocorrect for
-  non-Qiskit code, and gives SDK-aware repair feedback. The foundational Bell/GHZ
-  families are covered in all three SDKs.
-- **Designs experiment workflows** end-to-end: research question → circuit →
-  transpilation & resource estimation → execution plan → measurement &
-  post-processing → analysis → reproducible packaging.
-- **QAS 智能体 (线路寻优)** — searches and evaluates candidate circuit
-  implementations (baseline + transpile optimization levels) against depth,
-  two-qubit-gate-count, and fidelity constraints (the analytic reference), then
-  selects the best satisfying candidate. Usable standalone
-  (`qas_agent.py --qasm <file> --ref '{...}'`) and wired into the orchestrator
-  as the `qc.circuit.transpile` stage, so "线路寻优 → 仿真 → 验证 → 报告" is a
-  real step in the Harness, not a placeholder.
-- **Model hardware standard (ion-trap devices)** — `quantum/hardware/` is a
-  vendor-neutral contract for connecting to REAL trapped-ion quantum computers:
-  IonQ Forte/Aria (gpi/gpi2/zz|ms natives), Quantinuum H2/H1/Helios
-  (phasedx/rz/zzphase), AQT PINE (r/rz/rxx) — all with all-to-all coupling.
-  Three explicit execution tiers (simulation / emulator / qpu) are never
-  conflated: the emulator tier runs REAL vendor compilers with offline physics
-  sampling (Quantinuum pecos H2-1E, IonQ native-gate unitary sampling, AQT
-  offline sim); QPU submission is credential- AND opt-in gated (never implicit,
-  because it costs credits). Every job is appended to
-  `quantum/hardware/jobs.jsonl` with device, tier, shots, status, and a counts
-  hash for traceability. Wired into the orchestrator as the
-  `qc.hardware.bind` + `qc.hardware.execute` stages, so every experiment can
-  finish on an ion-trap device:
+报告文件：[`reports/Fusion_Case_Study_20261204.docx`](reports/Fusion_Case_Study_20261204.docx)
+（同时提供 Operator 汇总版：[`reports/QNTelli_Operator_Report_20261203.docx`](reports/QNTelli_Operator_Report_20261203.docx)）
+
+报告内容涵盖聚变等离子体诊断与控制中最具代表性的四类信息处理任务，
+以及 qntelli 为每个任务跑通的完整五步流水线
+（问题建模 → 电路生成 → 成本/正确性优化 → 代码输出 → 远程模拟独立复核）：
+
+| 聚变子问题 | 量子算法 | 校验判据 |
+|------------|----------|----------|
+| 破裂/不稳定性实时识别 | Grover 搜索 | 目标标记态为测量主峰 |
+| 隐藏位串/结构提取 | Bernstein–Vazirani | 测得位串 == 隐藏秘密 |
+| 能谱/本征值求解 | 量子相位估计（QPE） | 估计相位匹配目标本征相位 |
+| 频谱分析/变换 | 量子傅里叶变换（QFT） | 全支撑 + 均匀叠加（TVD 阈值） |
+
+报告中的**每一条渲染结论都来自可独立复算的真实校验或领域判据**，
+而不是默认字符串或对上游未校验标志的盲拷贝——这是 qntelli 的核心可信契约
+（见下文「验证器可靠性约定」）。
+
+---
+
+## qntelli 能做什么
+
+- **编写量子算法代码**：支持 **Qiskit**、**PennyLane**、**Cirq** 三种框架。
+- **对照解析参考进行校验并静默自纠**，直到解 PASS（「一键」（one-enter）保证：
+  你只会拿到已测试、可运行的代码，或一个诚实、不虚构的失败）。
+- **内置已验证算法库**（每个算法都有解析参考 + 黄金解，因此即使完全离线、
+  不调用模型也能完成一键校验）：
+
+  | 算法族 | 验证器 |
+  |--------|--------|
+  | Bell / GHZ | 振幅概率（n-aware，任意比特数） |
+  | 量子傅里叶变换（QFT） | 均匀叠加概率 |
+  | Deutsch–Jozsa | 确定的常量/平衡结论 |
+  | Grover | 请求的标记态为测量主峰 |
+  | 期望值（`<Z>`、EstimatorV2） | 数值在容差内 |
+  | **Bernstein–Vazirani** | 测得位串 == 隐藏秘密 |
+  | **Swap test** | 相等/不等态下 ancilla=1 的期望概率 |
+  | **量子相位估计（QPE）** | 估计相位匹配目标本征相位 |
+  | **VQE（变分本征求解）** | 收敛能量接近精确基态能量 |
+  | 均匀 / 态制备（state-prep） | 均匀叠加概率 |
+  | 通用 / 测试驱动（`--test-file`） | 用户提供的 harness 必须通过 |
+
+- **跨框架一键校验**：同一个算法可在 **Qiskit**、**PennyLane**、**Cirq** 中被请求并校验。
+  解析参考是 SDK 无关的（概率/能量/相位是同一物理量）；harness 会挑选 SDK 特定的黄金解、
+  对非 Qiskit 代码跳过 Qiskit-only 自动改写，并给出 SDK 感知的修复反馈。
+  基础 Bell/GHZ 族在三种 SDK 中均有覆盖。
+- **端到端设计实验工作流**：研究问题 → 电路 → 转译与资源估算 → 执行计划 →
+  测量与后处理 → 分析 → 可复现打包。
+- **QAS 智能体（线路寻优）**：在深度、两比特门数、保真度约束下搜索并评估候选电路实现
+  （baseline + 各级转译优化），选出满足约束的最优候选。可独立使用
+  （`qas_agent.py --qasm <file> --ref '{...}'`），也接入 orchestrator 作为
+  `qc.circuit.transpile` 阶段，使「线路寻优 → 仿真 → 验证 → 报告」成为 Harness 中的真实步骤。
+- **模型硬件标准（离子阱设备）**：`quantum/hardware/` 是一套供应商中立的接口，
+  可连接**真实**的囚禁离子量子计算机：IonQ Forte/Aria（gpi/gpi2/zz|ms 原生门）、
+  Quantinuum H2/H1/Helios（phasedx/rz/zzphase）、AQT PINE（r/rz/rxx），均为全连接。
+  三个显式执行层级（simulation / emulator / qpu）从不混为一谈：emulator 层运行
+  **真实供应商编译器**并离线物理采样（Quantinuum pecos H2-1E、IonQ 原生门酉采样、
+  AQT 离线 sim）；QPU 提交受**凭据 AND 主动选择（opt-in）**双重门槛（绝不隐式，因为消耗额度）。
+  每个作业都追加到 `quantum/hardware/jobs.jsonl`，记录 device、tier、shots、status
+  与 counts 哈希以便溯源。该层接入 orchestrator 作为 `qc.hardware.bind` + `qc.hardware.execute`
+  阶段，使每个实验都能在离子阱设备上收尾：
 
   ```bash
-  python3 quantum/hardware/standard.py --devices          # device catalog
-  python3 quantum/hardware/standard.py --check            # per-vendor capability
+  python3 quantum/hardware/standard.py --devices          # 设备目录
+  python3 quantum/hardware/standard.py --check            # 各厂商能力检查
   python3 quantum/hardware/standard.py --run grover --device quantinuum:h2-1e
-  # verified offline: Grover |101> top=101 @ peak 0.778 (analytic 0.78) on the
-  # Quantinuum H2-1 local emulator (vendor compile + pecos), 8/8 device x
-  # algorithm matrix green (IonQ forte/aria, Quantinuum H2-1E, AQT PINE)
+  # 离线已验证：Grover |101> 主峰=101 @ 0.778（解析 0.78）在 Quantinuum H2-1
+  # 本地 emulator（供应商编译 + pecos）上，8/8 设备×算法矩阵全绿
+  # （IonQ forte/aria、Quantinuum H2-1E、AQT PINE）
   ```
-- **成果交付与经验沉淀 (experience harvesting)** — every solve outcome (success
-  AND failure) is recorded to an append-only knowledge log
-  (`quantum/experience/samples.jsonl`) with algorithm, SDK, pass/fail, attempts,
-  verification stage and code hash. These samples feed the knowledge base /
-  training pool (blueprint ⑤), with per-(algorithm×SDK) pass-rate aggregation
-  via `python3 quantum/experience.py --report`. Harvesting is failure-safe and
-  never affects the solve result.
-- **Tracks the one-time pass rate** (target >= 50%; current goldens 100%), and
-  prints a **per-(algorithm-family × SDK) pass-rate dashboard** via
-  `qntelli-solve --self-test`, so the agent can measure its own first-try
-  verification quality across frameworks.
-- Comes with the four bundled **quantum skills**: `quantum-algorithm`,
-  `quantum-experiment`, `quantum-validate`, and `quantum-hardware`
-  (ion-trap device access via the model hardware standard).
+- **成果交付与经验沉淀（experience harvesting）**：每次求解结果（成功**与失败**）
+  都记录到只追加的知识日志 `quantum/experience/samples.jsonl`，含算法、SDK、通过/失败、
+  尝试次数、校验阶段与代码哈希。这些样本喂入知识库 / 训练池（蓝图 ⑤），
+  并按 (算法×SDK) 聚合通过率：`python3 quantum/experience.py --report`。
+  经验沉淀是失败安全的，绝不影响求解结果。
+- **跟踪一次性通过率**（目标 ≥ 50%；当前黄金样例 100%），并通过
+  `qntelli-solve --self-test` 打印 **(算法族 × SDK) 通过率看板**，
+  让智能体度量自身跨框架的首次校验质量。
+- 内置四个量子技能：`quantum-algorithm`、`quantum-experiment`、
+  `quantum-validate`、`quantum-hardware`（经模型硬件标准访问离子阱设备）。
 
 ---
 
-## Install
+## 验证器可靠性约定（审计要点）
+
+qntelli 的一条硬性契约是：
+
+> **每一条被渲染进报告的结论必须等于可独立复算的真值**
+> （`rendered claim == independently recomputable truth`）。
+
+为守住这条契约，本仓库做了以下工程加固（均有回归测试锁定）：
+
+- **单一共享漂移守卫**：模拟时记录的 `ok` 与报告路径重新推导的 `ok` 由同一个
+  `orchestrator._reverify_persisted_ok` 计算；四个 builder 与 `report_gen` 全部委派给它，
+  消除四处拷贝漂移。
+- **逐 token 的 simulate-vs-reverify 一致性**：`test_verifier_parity.py` 对 7 个 token
+  在「接受」与「拒绝」两个方向上都验证两条路径给出相同结论，并在存储标志与契约矛盾时**必须抛错**。
+- **本地预检（local_check）重算而非抄写**：报告的「本地预检」结论通过同一共享守卫重算，
+  不再盲拷贝 `code.json` 的持久化标志。
+- **硬件校验不再「空集真空通过」**：`_discussion` 中 `all(...)` 对空 `checks` 会真空为 `True`，
+  曾使 QPE（标量相位、`checks={}`）误宣称「在供应商编译 emulator 上复现解析参考」。
+  现以 `bool(hw_checks)` 守卫，空校验诚实标注为「在 emulator 层如实报告」，两个方向均有回归测试。
+- **literature_status / certified 溯源**：`literature_status` 全部来自真实谓词
+  （`qpe_succeeds` / `dj_decision_ok` / `plan.anchor.status`）；`certified` 是真实评测器
+  `Verdict.valid` 的忠实副本，抽查重算与持久化值逐字段一致。
+
+---
+
+## 安装
 
 ```bash
 ./install.sh
 ```
 
-This compiles the standalone `qntelli` binary, writes a default `qntelli.env`,
-and installs the `qntelli` wrapper onto `PATH`.
+该脚本会编译独立 `qntelli` 二进制、写出默认 `qntelli.env`，并把 `qntelli`
+包装器安装到 `PATH`。
 
-### Connection defaults
-qntelli uses the same provider/endpoint/API key as `claude -p huanxin -m dp4`:
-- Base URL: `HUANXIN_DP4_BASE_URL` (default huanxin dp4 ingress).
-- API key: `HUANXIN_DP4_API_KEY` from `~/.codex/secrets/huanxin.env`.
-- Model: `dp4`.
+### 连接默认值
+qntelli 与 `claude -p huanxin -m dp4` 使用相同的 provider/endpoint/API key：
+- Base URL：`HUANXIN_DP4_BASE_URL`（默认 huanxin dp4 ingress）。
+- API key：来自 `~/.codex/secrets/huanxin.env` 的 `HUANXIN_DP4_API_KEY`。
+- 模型：`dp4`。
 
-Set `QNTELLI_BASE_URL`, `QNTELLI_API_KEY`, `QNTELLI_MODEL` (or edit
-`qntelli.env`) to override.
-
----
-
-## Usage
-
-```bash
-qntelli --print "write a 3-qubit GHZ circuit and verify it"   # headless
-qntelli                                                        # interactive
-```
-
-### One-click solver — also conversational
-
-```bash
-qntellisolve "write a 3-qubit GHZ and verify it"   # one-shot, returns VERIFIED code
-qntellisolve --interactive                          # multi-turn, like codex / claude-code
-echo "write a Bell circuit" | qntellisolve          # pipe a question
-```
-
-`--interactive` (alias `--repl`) opens a session where a human stays in the
-loop: ask a question, get harness-VERIFIED code, then follow up ("now make it
-4 qubits", "convert to PennyLane") — prior turns are threaded to the model as
-context. Built-in commands: `!help`, `!last`, `!clear`, `!count`, `quit`.
-Inside the session you are never shown a partial attempt — only passing, tested
-code (or an honest failure message). Run `qntellisolve` with no question on a
-terminal and it offers to start the interactive session.
-
-### Quantum skills (invocable inside a session)
-- **`/quantum-algorithm`** — author correct, runnable quantum code (first-pass discipline).
-- **`/quantum-experiment`** — design a complete, reproducible experiment workflow.
-- **`/quantum-validate`** — simulate and validate code; track the pass rate.
+设置 `QNTELLI_BASE_URL`、`QNTELLI_API_KEY`、`QNTELLI_MODEL`（或编辑
+`qntelli.env`）即可覆盖。
 
 ---
 
-## Quantum harness (`quantum/`)
+## 使用
+
+```bash
+qntelli --print "write a 3-qubit GHZ circuit and verify it"   # 无头模式
+qntelli                                                        # 交互式
+```
+
+### 一键求解器 —— 也支持对话式
+
+```bash
+qntellisolve "write a 3-qubit GHZ and verify it"   # 一次性，返回 VERIFIED 代码
+qntellisolve --interactive                          # 多轮，类似 codex / claude-code
+echo "write a Bell circuit" | qntellisolve          # 管道输入
+```
+
+`--interactive`（别名 `--repl`）会开启人类在环的会话：提问即得经 harness VERIFIED 的代码，
+再追问（「改成 4 比特」「转成 PennyLane」）——前序轮次作为上下文传给模型。
+内置命令：`!help`、`!last`、`!clear`、`!count`、`quit`。
+会话中你永远看不到半成品尝试——只有通过测试的代码（或诚实的失败信息）。
+
+### 量子技能（会话内调用）
+- **`/quantum-algorithm`** —— 编写正确、可运行的量子代码（首次通过纪律）。
+- **`/quantum-experiment`** —— 设计完整、可复现的实验工作流。
+- **`/quantum-validate`** —— 模拟并校验代码；跟踪通过率。
+
+---
+
+## 量子 harness（`quantum/`）
 
 ```
 quantum/
-├── harness/qntelli_validate.py   # validation + pass-rate harness (Qiskit/PennyLane/Cirq)
+├── pipeline/orchestrator.py      # 五步流水线：model→generate→optimize→code→simulate
+├── report_gen.py                 # 数据驱动报告生成（逐条结论复算校验）
+├── harness/qntelli_validate.py   # 校验 + 通过率 harness（Qiskit/PennyLane/Cirq）
+├── hardware/standard.py          # 离子阱设备（simulation/emulator/qpu 三层）
+├── experience/                   # 经验沉淀（samples.jsonl 知识日志）
 ├── templates/
-│   ├── experiment_workflow.md     # stage-by-stage experiment design template
-│   └── benchmark_entanglement.py  # runnable end-to-end example experiment
+│   ├── experiment_workflow.md     # 分阶段实验设计模板
+│   └── benchmark_entanglement.py  # 可运行的端到端示例实验
 ├── reference/
-│   └── canonical-building-blocks.md # verified building blocks for first-pass code
-└── benchmarks/                    # results.json (pass-rate database)
+│   └── canonical-building-blocks.md # 首次通过代码的已验证构建块
+└── benchmarks/                    # results.json（通过率数据库）
 ```
 
 ```bash
-python3 quantum/harness/qntelli_validate.py bench    # run built-in benchmark suite
-python3 quantum/harness/qntelli_validate.py report  # show tracked pass rate
+python3 quantum/harness/qntelli_validate.py bench    # 运行内置基准套件
+python3 quantum/harness/qntelli_validate.py report   # 显示跟踪的通过率
 python3 quantum/harness/qntelli_validate.py run file.py --sdk qiskit
+```
+
+### 运行测试套件
+
+```bash
+bash quantum/tests/run_all_tests.sh      # 全量绿套件
+python3 quantum/tests/test_report_gen.py # 报告生成 + 验证器契约
+python3 quantum/tests/test_verifier_parity.py  # 逐 token 一致性
 ```
 
 ---
 
-## Architecture note
+## 架构说明
 
-The harness depends on the `@anthropic-ai/sdk` runtime contract
-(`ANTHROPIC_*` env variables, `CLAUDE_CODE_*` host flags, and the
-`~/.claude` home directory). qntelli renames all user-facing product branding
-to **qntelli** while preserving these internal runtime identifiers that the
-underlying model SDK requires. The `qntelli` wrapper sets them transparently.
+harness 依赖 `@anthropic-ai/sdk` 的运行时契约（`ANTHROPIC_*` 环境变量、
+`CLAUDE_CODE_*` 主机标志、`~/.claude` 主目录）。qntelli 将所有面向用户的产品品牌
+重命名为 **qntelli**，同时保留底层模型 SDK 所需的这些内部运行时标识符。
+`qntelli` 包装器会透明地设置它们。
