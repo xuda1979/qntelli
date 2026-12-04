@@ -375,6 +375,11 @@ def test_qpe_verified_label_follows_check():
               "Estimated phase (verified)" not in full)
         check("qpe mismatch: 'Estimated phase (unverified)' label present",
               "Estimated phase (unverified)" in full)
+        # The Conclusion paragraph must not assert verified delivery on a mismatch.
+        check("qpe mismatch: conclusion does not claim 'delivered verified'",
+              "delivered verified" not in full)
+        check("qpe mismatch: conclusion states check did not pass",
+              "did not pass" in full)
 
     good = dict(bad)
     good["verify"] = "peak valid (all reference states within tol=0.001)"
@@ -384,6 +389,8 @@ def test_qpe_verified_label_follows_check():
         full = _full(Document(out))
         check("qpe verified: 'Estimated phase (verified)' label present",
               "Estimated phase (verified)" in full)
+        check("qpe verified: conclusion claims 'delivered verified'",
+              "delivered verified" in full)
 
 
 def test_adder_certified_tag_derives_from_flag():

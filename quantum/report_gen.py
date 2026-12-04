@@ -467,9 +467,17 @@ def generate_report(ctx: dict, out_path: str | os.PathLike, title: str | None = 
     _discussion(d, meta, ctx, dist)
     sec += 1
     h1(d, "%d. Conclusion" % sec)
-    para(d, ("This case study validates qntelli's one-enter guarantee on %s: the harness took a plain-language "
-             "request through 需求→代码→线路→仿真→验证→沉淀 and delivered verified, optimised code." % meta["name"]) if meta
-         else ctx.get("conclusion", "The harness completed the run end-to-end."))
+    if meta and _verify_ok(ctx):
+        para(d, ("This case study validates qntelli's one-enter guarantee on %s: the harness took a plain-language "
+                 "request through 需求→代码→线路→仿真→验证→沉淀 and delivered verified, optimised code." % meta["name"]))
+    elif meta:
+        # The reference check did not pass: do not conclude that verified code
+        # was delivered. The verdict word must follow the real check.
+        para(d, ("This case study documents a qntelli harness run on %s: the plain-language request went through "
+                 "需求→代码→线路→仿真→验证→沉淀, but the verification check did not pass, so the delivered code is "
+                 "NOT asserted to be verified." % meta["name"]))
+    else:
+        para(d, ctx.get("conclusion", "The harness completed the run end-to-end."))
 
     # References
     h1(d, "References")
