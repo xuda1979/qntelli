@@ -208,6 +208,57 @@ def test_reverify_ok_guard_fires_on_drift():
           rg._reverify_ok(qft_sim, dict(uniform), n_fallback=3) is True)
 
 
+def test_local_check_is_reverified_not_copied():
+    """The 本地预检 (local pre-check) claim rendered in the report must be
+    re-derived through the SAME shared guard as the main verdict, never a bare
+    copy of code.json's persisted ``local_check.ok``. This pins the fix at
+    report_gen.py:~640: a stored local_check.ok that contradicts its own counts
+    must raise (drift) instead of rendering a stale "local check passed", and a
+    consistent one must be accepted.
+
+    The report renders ``lc_ok`` via ``_reverify_ok`` over the local_check's own
+    counts+expected, so we pin that exact call for both directions — the same
+    guard class that let the qft-phase false-reject reach four builders.
+    """
+    # Drift: local_check claims ok=True, but its readback is uniform noise that
+    # the secret-token peak guard rejects -> reverify must raise, not copy True.
+    noise = {format(i, "04b"): 10 for i in range(16)}
+    lc_drift = {"ok": True,
+                "expected": {"token": "secret", "n_bits": 4, "secret": 0b1010},
+                "counts": noise}
+    fired = False
+    try:
+        rg._reverify_ok(lc_drift, dict(noise))
+    except SystemExit:
+        fired = True
+    check("local_check reverify fires on stored-True/contract-False drift", fired)
+
+    # Drift (other direction): local_check claims ok=False, but its readback is
+    # a dominant secret peak the contract accepts -> reverify must not keep False.
+    good = {format(i, "04b"): 6 for i in range(16)}
+    good["1010"] = 9000
+    lc_good = {"ok": False,
+               "expected": {"token": "secret", "n_bits": 4, "secret": 0b1010},
+               "counts": good}
+    fired2 = False
+    try:
+        rg._reverify_ok(lc_good, dict(good))
+    except SystemExit:
+        fired2 = True
+    check("local_check reverify fires on stored-False/contract-True drift", fired2)
+
+    # Consistent: a dominant peak with stored ok=True must be accepted verbatim.
+    lc_ok = {"ok": True,
+             "expected": {"token": "secret", "n_bits": 4, "secret": 0b1010},
+             "counts": good}
+    check("local_check reverify accepts a consistent accept",
+          rg._reverify_ok(lc_ok, dict(good)) is True)
+
+    # No counts -> nothing to re-check, stored flag honoured (no false raise).
+    check("local_check without counts honours stored flag",
+          rg._reverify_ok({"ok": True}, {}) is True)
+
+
 def main():
     print("=== qntelli report-gen (qc.experiment.report) tests ===\n")
     test_report_structure()
@@ -216,6 +267,7 @@ def main():
     test_hardware_section_renders()
     test_hardware_package_import()
     test_reverify_ok_guard_fires_on_drift()
+    test_local_check_is_reverified_not_copied()
     test_orchestrator_reporter_emits_docx()
     print(f"\n=== {PASS} passed, {FAIL} failed ===")
     return 1 if FAIL else 0

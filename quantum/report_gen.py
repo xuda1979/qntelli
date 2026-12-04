@@ -636,6 +636,19 @@ def generate_run_report(run_id: str, out_path: str | os.PathLike | None = None) 
     backend = sim.get("backend", "kunlun")
     n = int(exp.get("n_bits", opt.get("n", model.get("params", {}).get("n_bits", 3))))
     ok = _reverify_ok(sim, counts, n_fallback=n)
+    # The 本地预检 (local pre-check) claim is rendered from code.json's
+    # local_check. Re-derive it through the SAME shared guard as the main
+    # verdict rather than copying the persisted flag, so a verifier-tightening
+    # regression can never surface as a stale "local check passed". ``local_check``
+    # carries its own counts+expected, so it is fully re-verifiable; a run that
+    # stored no counts is honoured as-is (nothing to re-check).
+    lc = code.get("local_check") or {}
+    lc_counts = {str(k): int(v) for k, v in (lc.get("counts") or {}).items()}
+    lc_exp = lc.get("expected") or {}
+    lc_n = int(lc_exp.get("n_bits") or n)
+    lc_ok = _reverify_ok({"ok": lc.get("ok"), "counts": lc_counts,
+                          "expected": lc_exp}, lc_counts, n_fallback=lc_n) \
+        if lc_counts else bool(lc.get("ok"))
     shots = sum(counts.values())
     bitstr = max(counts, key=counts.get) if counts else ""
 
@@ -743,8 +756,8 @@ def generate_run_report(run_id: str, out_path: str | os.PathLike | None = None) 
             ("最优程序", opt.get("best_program")),
             ("运行号", run_id),
             ("后端", backend_pretty),
-            ("本地预检", "ok=%s，counts %s" % (code.get("local_check", {}).get("ok"),
-                                           json.dumps(code.get("local_check", {}).get("counts", {})))),
+            ("本地预检", "ok=%s，counts %s" % (lc_ok,
+                                           json.dumps(lc.get("counts", {})))),
         ], caption="表 1 - 可复现实验配置")
     else:
         h2(d, "1.1 算法与任务")
