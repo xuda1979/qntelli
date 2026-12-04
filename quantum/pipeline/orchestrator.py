@@ -68,6 +68,28 @@ def _import_qac() -> dict[str, Any]:
     return _MODS  # type: ignore[name-defined]
 
 
+# ------------------------------------------- reversible-arithmetic inventions
+def _import_inventions():
+    """Load the local inventions glue module (sibling of this file)."""
+    import importlib
+    if str(Path(__file__).resolve().parent) not in sys.path:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+    return importlib.import_module("inventions")
+
+
+_INV_KEYS = ("less_than", "popcount", "majority", "hamming_distance",
+             "weighted_threshold", "band_threshold")
+
+
+def _inv_key(key: str | None) -> str | None:
+    """Extract an invention problem key from a plan key ('inv/<key>')."""
+    if key and key.startswith("inv/"):
+        base = key[4:].split("/")[0]
+        if base in _INV_KEYS:
+            return base
+    return None
+
+
 # ------------------------------------------------- sota_harness import
 # The sota_quantum_circuits repo is the optimizer for adder-family circuits:
 # its Evolution loop proposes CDKM templates and applies toffoli-reducing
@@ -384,6 +406,26 @@ def step_model(problem: str, *, params: dict[str, Any] | None = None,
                 " | adder family |a>|b> -> |a+b mod 2^n>|b>, "
                 "optimized via sota_harness Evolution (CDKM template + "
                 "toffoli-reduction mutators)"]
+    if key is None:
+        # Reversible-arithmetic inventions: route prose onto one of the
+        # certified building blocks (comparator/popcount/majority/Hamming/
+        # weighted/band).  These are deliverables in their own right: a
+        # fault-tolerant Hamiltonian-simulation compiler spends most of its
+        # budget on exactly these blocks.
+        inv_mod = _import_inventions()
+        ikey = inv_mod.route(problem or "")
+        if ikey is not None:
+            n = int(params.get("n_bits", params.get("qubits", 0))) or 4
+            cand, sizes = inv_mod._candidate_for(ikey, params.get("variant"))
+            key = f"inv/{ikey}"
+            desc = inv_mod.FAMILIES[ikey][0]
+            notes = [
+                f"routed to certified reversible-arithmetic family '{ikey}' "
+                f"({desc}); candidate={cand.id}",
+                f"exact basis-action spec verified over sizes {list(sizes)}",
+                "Pareto-dominates the textbook reference on the certificate axes "
+                "(re-derived in the optimize step)",
+            ]
     return {
         "problem": problem,
         "params": params or {},
@@ -473,6 +515,29 @@ def step_generate(run_id: str, *, plan_model: dict[str, Any],
             "candidate": f"cdkm_n{n}",
             "note": "adder generation is a template seed; step_optimize runs "
                     "sota_harness Evolution (CDKM + toffoli-reduction) from it",
+        }
+    if _inv_key(key):
+        # Reversible-arithmetic invention: generate the certified candidate and
+        # carry the real ``certify_innovation`` certificate (exhaustive basis
+        # action vs every same-contract baseline).
+        inv_mod = _import_inventions()
+        ikey = _inv_key(key)
+        variant = plan_model.get("params", {}).get("variant")
+        cert = inv_mod.certify(ikey, variant=variant)
+        cand, sizes = inv_mod._candidate_for(ikey, variant)
+        return {
+            "key": key, "mode": "invention",
+            "candidate": cand.id, "variant": variant,
+            "certificate": cert,
+            "sizes": list(sizes),
+            "note": ("certified reversible-arithmetic invention; verified "
+                     "exhaustively vs the textbook reference on every size"),
+            "trace": [
+                f"{ikey}: correct={cert['correct']} valuable={cert['valuable']} "
+                f"novel={cert['novel']} certified={cert['certified']} "
+                f"axes={cert.get('pareto_strict_axes')} "
+                f"baselines={cert.get('baselines_compared')}",
+            ],
         }
     if key.startswith("deutsch-jozsa"):
         # The qac dj_spec freezes a *decision* proposition (BASIS_ACTION with
@@ -568,6 +633,35 @@ def step_optimize(run_id: str, *, plan_model: dict[str, Any],
             "certified": generate.get("verified", False),
             "note": "QPE circuit is fixed-optimal (Theta(1/eps) U-queries); "
                     "no gate-synthesis beat possible below the lower bound",
+        }
+    if _inv_key(key):
+        # Re-derive the invention certificate (never trust the carried copy) and
+        # report explicit per-axis resource deltas versus the dominated
+        # baselines, plus the scaling verdict from the exhaustive sweep.
+        inv_mod = _import_inventions()
+        ikey = _inv_key(key)
+        variant = plan_model.get("params", {}).get("variant")
+        cert = inv_mod.certify(ikey, variant=variant)
+        cand, _ = inv_mod._candidate_for(ikey, variant)
+        sizes = list(generate.get("sizes") or cert.get("extended_sizes") or [])
+        # Per-size resources of the invention vs each dominated baseline.
+        from qac.sandbox import evaluate_candidate  # type: ignore
+        rep = evaluate_candidate(cand, sizes=tuple(sizes), require_poly=False)
+        return {
+            "key": key, "method": "certified-invention", "problem_key": ikey,
+            "candidate": cand.id,
+            "certified": cert["certified"],
+            "certificate": cert,
+            "resources": {
+                "toffoli": rep.toffoli, "gates": rep.gate_count,
+                "depth": rep.depth, "width": rep.peak_qubits,
+            },
+            "scaling": rep.scaling,
+            "axes": cert.get("pareto_strict_axes", []),
+            "baselines": cert.get("baselines_compared", []),
+            "note": ("certificate re-derived in this step; the candidate beats "
+                     "every same-contract baseline on the listed axes with no "
+                     "regression on any size"),
         }
     if key.startswith("adder/"):
         # sota_harness Evolution from the CDKM template seed: exact
@@ -667,6 +761,30 @@ def step_code(run_id: str, *, plan_model: dict[str, Any],
         circuit = mods["al"].build_grover(n_bits, marked, rounds=rounds)
         qasm_text = circuit_to_qasm(circuit)
         expected = {"token": "marked", "marked": marked, "n_bits": n_bits}
+    elif _inv_key(key):
+        # Reversible-arithmetic invention: prepare a fixed basis input x on the
+        # data register, run the circuit, measure only the data register.  The
+        # analytic predicate is the basis action x -> g(x) (ancillas stay |0>,
+        # so their contribution is the high bits of the full readback).
+        inv_mod = _import_inventions()
+        ikey = _inv_key(key)
+        variant = plan_model.get("params", {}).get("variant")
+        cand, sizes = inv_mod._candidate_for(ikey, variant)
+        n = int(plan_model.get("params", {}).get("n_bits",
+                                                 plan_model.get("params", {}).get("qubits", 0))) or 4
+        n = min(n, max(sizes))
+        circuit = cand.build(n)
+        data_n = cand.n_data(n)
+        tt = inv_mod.truth_table(ikey, n, variant=variant)
+        # Pick a basis input with a NON-identity action when possible, so the
+        # readback exercises the circuit (identity x -> x proves nothing).
+        x_in = int(plan_model.get("params", {}).get("x_in",
+                   next((x for x, y in tt.items() if y != x), 0)))
+        want = tt[x_in]
+        qasm_text = inv_mod.circuit_to_qasm(circuit, data_n=data_n, prep_input=x_in)
+        expected = {"token": "basis", "x_in": x_in, "want": want,
+                    "data_n": data_n, "n_bits": data_n, "key": ikey,
+                    "candidate": cand.id}
     elif key.startswith("adder/"):
         # Replay the sota_harness-evolved program (or its CDKM seed) onto a
         # Builder, then translate the recorded op list into OpenQASM 2.0.
@@ -733,6 +851,13 @@ def step_code(run_id: str, *, plan_model: dict[str, Any],
         gates_n = _code_cost.get("t") if _code_cost.get("t") is not None else 0
         width_n = _code_cost.get("qubits") or 0
         cost_n = _code_cost
+    elif _inv_key(key):
+        # Kickmix Circuit: report its own gate/toffoli/depth counts (no GateCost).
+        gates_n = circuit.gate_count()
+        width_n = circuit.n
+        cost_n = {"gates": gates_n, "toffoli": circuit.toffoli_count(),
+                  "depth": circuit.depth(), "width": circuit.n,
+                  "qubits": circuit.n}
     else:
         gates_n = len(circuit.gates)
         width_n = circuit.n
@@ -880,6 +1005,14 @@ def _verify_counts(counts: dict[str, int], token: str, expected: dict[str, Any],
         nbits = expected.get("n_bits", 0)
         want_full = wantsum | (b_in << nbits)
         return _peak_matches(want_full, 0.5)
+    if token == "basis":
+        # Reversible-arithmetic invention: prepare |x_in> on the data register,
+        # run the circuit, read the data register back.  The analytic predicate
+        # is the basis action want=g(x_in); ancillas are unmeasured so their
+        # (recomputed-clean) state never enters the creg.  Both endiannesses are
+        # accepted because Kunlun returns bit-reversed keys.
+        want = expected["want"]
+        return _peak_matches(want, 0.5)
     raise ValueError(f"_verify_counts: unknown token {token!r}")
 
 

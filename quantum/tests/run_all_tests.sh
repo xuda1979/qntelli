@@ -18,6 +18,8 @@ echo "== 2c. experience/knowledge-harvest tests =="
 python3 quantum/tests/test_experience.py || exit 1
 echo "== 2d. report-gen (qc.experiment.report) tests =="
 python3 quantum/tests/test_report_gen.py || exit 1
+echo "== 2f. reversible-arithmetic invention families (e2e, local Aer) =="
+python3 quantum/tests/test_pipeline_e2e_inventions.py || exit 1
 echo "== 2e. model hardware standard (ion-trap devices) tests =="
 python3 quantum/tests/test_hardware_standard.py || exit 1
 echo "== 3. full-bank self-test =="

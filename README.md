@@ -38,6 +38,37 @@
 
 ---
 
+## 📄 交付报告（二）：可逆算术加速器案例研究
+
+与上文干涉算法报告互补，本仓库还交付一份**面向可控核聚变的可逆算术加速器
+案例研究**，展示 qntelli 优化器自动产生、并经**穷举校验 + Pareto 支配性证明**
+认证的**多类可逆算术“发明”原语**——这正是容错量子计算机模拟等离子体
+（或任何哈密顿量演化）时编译预算主要消耗的地方：
+
+> **➡️ [《面向可控核聚变的可逆算术加速器案例研究》(2026-12-04)](reports/Fusion_Reversible_Accelerators_20261204.docx)**
+
+报告文件：[`reports/Fusion_Reversible_Accelerators_20261204.docx`](reports/Fusion_Reversible_Accelerators_20261204.docx)
+
+报告覆盖六类聚变相关原语，每一类都跑通五步流水线并在昆仑模拟机上独立复核：
+
+| 聚变子问题 | 可逆算术原语 | 验证判据 |
+|------------|--------------|----------|
+| 越限/联锁报警判定 | 阈值比较器（`less_than`） | 全输入基态作用 `f^=[x<k]` 穷举 |
+| 并行通道聚合计数 | 汉明权重（`popcount`） | 全输入权重写回 + 辅助位归零 |
+| 冗余传感器三取二表决 | 多数表决（`majority`） | 全输入多数函数穷举 |
+| 破裂先兆模板匹配 | 汉明距离（`hamming_distance`） | 全输入逐位距离穷举 |
+| 多通道置信度加权融合 | 加权阈值（`weighted_threshold`） | 全输入加权和阈值穷举 |
+| 安全运行带保护逻辑 | 区间阈值（`band_threshold`） | 全输入落入 `[lo,hi]` 判定穷举 |
+
+每类原语都满足三重认证：**穷举正确**（所有输入下数据寄存器读回 `g(x)`、辅助位
+全部归零）、**Pareto 有价值**（对同契约教科书参考在 ≥1 个资源轴上严格占优且无
+回退）、**结构新颖**（与所有已比较基线归一化门序列不同）。构建脚本
+[`reports/build_fusion_accelerators_report.py`](reports/build_fusion_accelerators_report.py)
+在构建时实跑六条流水线、重新计算证书、并在发表前用**当前验证器契约**实时复核
+持久化读回，任何不符即中止构建——与干涉报告同一套可信契约。
+
+---
+
 ## qntelli 能做什么
 
 - **编写量子算法代码**：支持 **Qiskit**、**PennyLane**、**Cirq** 三种框架。
@@ -70,6 +101,16 @@
   （baseline + 各级转译优化），选出满足约束的最优候选。可独立使用
   （`qas_agent.py --qasm <file> --ref '{...}'`），也接入 orchestrator 作为
   `qc.circuit.transpile` 阶段，使「线路寻优 → 仿真 → 验证 → 报告」成为 Harness 中的真实步骤。
+- **可逆算术“发明”原语（`quantum/pipeline/inventions.py`）**：把优化器自动产生、
+  经穷举校验 + Pareto 支配性证明认证的**可逆算术原语**接入五步流水线，作为与
+  干涉算法互补的一类交付。目前覆盖六族：阈值比较器（`less_than`）、汉明权重
+  （`popcount`）、多数表决（`majority`）、汉明距离（`hamming_distance`）、
+  加权阈值（`weighted_threshold`）、区间阈值（`band_threshold`）。自然语言问题
+  经 `model` 步路由到对应族（`inv/<族名>`），`generate` 步附带真实
+  `certify_innovation` 证书，`optimize` 步**重新推导**该证书，`code` 步把可逆线路
+  （X/CNOT/Toffoli）直接导出为 OpenQASM 2.0，`simulate` 步在昆仑模拟机上对基态
+  作用 `x→g(x)` 做独立复核。回归测试：
+  `python3 quantum/tests/test_pipeline_e2e_inventions.py`。
 - **模型硬件标准（离子阱设备）**：`quantum/hardware/` 是一套供应商中立的接口，
   可连接**真实**的囚禁离子量子计算机：IonQ Forte/Aria（gpi/gpi2/zz|ms 原生门）、
   Quantinuum H2/H1/Helios（phasedx/rz/zzphase）、AQT PINE（r/rz/rxx），均为全连接。
@@ -178,6 +219,7 @@ echo "write a Bell circuit" | qntellisolve          # 管道输入
 ```
 quantum/
 ├── pipeline/orchestrator.py      # 五步流水线：model→generate→optimize→code→simulate
+├── pipeline/inventions.py        # 六族可逆算术“发明”原语：路由/证书/导出/真值表
 ├── report_gen.py                 # 数据驱动报告生成（逐条结论复算校验）
 ├── harness/qntelli_validate.py   # 校验 + 通过率 harness（Qiskit/PennyLane/Cirq）
 ├── hardware/standard.py          # 离子阱设备（simulation/emulator/qpu 三层）
@@ -202,6 +244,8 @@ python3 quantum/harness/qntelli_validate.py run file.py --sdk qiskit
 bash quantum/tests/run_all_tests.sh      # 全量绿套件
 python3 quantum/tests/test_report_gen.py # 报告生成 + 验证器契约
 python3 quantum/tests/test_verifier_parity.py  # 逐 token 一致性
+python3 quantum/tests/test_pipeline_e2e_fusion.py       # 四类干涉算法 e2e
+python3 quantum/tests/test_pipeline_e2e_inventions.py   # 六族可逆算术发明 e2e
 ```
 
 ---
