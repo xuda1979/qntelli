@@ -393,6 +393,49 @@ def test_qpe_verified_label_follows_check():
               "delivered verified" in full)
 
 
+def test_discussion_bullets_follow_real_check():
+    """The Discussion bullets render per-run verdicts ("validated by an
+    independent analytic reference", "measured ... agrees", "verified
+    results"). On a mismatch run those must not render — the same
+    unbacked-claim class as the VERIFIED callout, but in the discussion prose.
+    """
+    def _full(doc):
+        return "\n".join(p.text for p in doc.paragraphs) + "\n" + "\n".join(
+            " | ".join(c.text for c in row.cells)
+            for t in doc.tables for row in t.rows)
+
+    # QPE mismatch: discussion must not claim independent-reference validation.
+    bad_qpe = {
+        "algorithm": "qpe", "code": "print('ok')",
+        "verify": "mismatch: peak 0.40 below tol", "verify_ok": False,
+        "theta": 0.125, "phase_qubits": 4, "stage": "qpe",
+        "dist": {"phase": 0.3125},
+    }
+    with tempfile.TemporaryDirectory() as td:
+        full = _full(Document(rg.generate_report(bad_qpe, Path(td) / "r.docx")))
+        check("qpe mismatch discussion: no 'validated by an independent analytic reference'",
+              "validated by an independent analytic reference" not in full)
+        check("qpe mismatch discussion: states 'not asserted to be validated'",
+              "not asserted to be validated" in full)
+
+    # Grover mismatch: discussion must report disagreement, not agreement.
+    bad_g = _ctx()
+    bad_g["verify"] = "mismatch: peak 0.40 marked=101"
+    bad_g["verify_ok"] = False
+    with tempfile.TemporaryDirectory() as td:
+        full = _full(Document(rg.generate_report(bad_g, Path(td) / "r.docx")))
+        check("grover mismatch discussion: no 'agrees within finite-shot statistics'",
+              "agrees within finite-shot statistics" not in full)
+        check("grover mismatch discussion: states 'did NOT agree'",
+              "did NOT agree" in full)
+
+    # Grover good case keeps the agreement claim.
+    with tempfile.TemporaryDirectory() as td:
+        full = _full(Document(rg.generate_report(_ctx(), Path(td) / "r.docx")))
+        check("grover verified discussion: retains 'agrees within finite-shot statistics'",
+              "agrees within finite-shot statistics" in full)
+
+
 def test_adder_certified_tag_derives_from_flag():
     """The adder key-results line must render 已校验/未校验 from the persisted
     ``optimize.certified`` flag, never a hard-coded "（已校验）". A run whose
@@ -504,6 +547,7 @@ def main():
     test_empty_hardware_checks_no_false_claim()
     test_verify_callout_follows_real_check()
     test_qpe_verified_label_follows_check()
+    test_discussion_bullets_follow_real_check()
     test_adder_certified_tag_derives_from_flag()
     test_verification_callout_verdict_follows_ok()
     test_orchestrator_reporter_emits_docx()

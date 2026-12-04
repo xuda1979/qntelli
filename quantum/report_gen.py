@@ -529,21 +529,30 @@ def _problem_args(meta, ctx):
 
 def _discussion(d, meta, ctx, dist):
     algo = ctx.get("algorithm", "")
+    vok = _verify_ok(ctx)
     if algo == "qpe":
-        bullet(d, "Single-attempt verification: code correct first try, validated by an independent analytic reference — the core one-enter guarantee.")
+        if vok:
+            bullet(d, "Single-attempt verification: code correct first try, validated by an independent analytic reference — the core one-enter guarantee.")
+        else:
+            bullet(d, "The run completed, but the analytic-reference check on the estimated phase did not pass; the delivered code is not asserted to be validated.")
         bullet(d, "Resource efficiency: the QAS search cut two-qubit gates while preserving exact fidelity, helping the circuit run within NISQ decoherence budgets.")
         bullet(d, "Generalisability: value-kind QAS phase references extend 线路寻优 to VQE energy and expectation-value circuits.")
     elif algo == "grover":
         p = dist.get(meta.get("marked", "101"), 0.0)
         bullet(d, "Independent verification: the harness checks the marked state against the analytic reference; it does not feed the answer back to the model (SEC-001).")
-        bullet(d, "Correct theory: the single-iteration N=8 peak is sin^2(3*theta) ~ %.4f (not sin^2(3*pi/8)); measured %.4f agrees within finite-shot statistics." % (_grover_theory(), p))
+        if vok:
+            bullet(d, "Correct theory: the single-iteration N=8 peak is sin^2(3*theta) ~ %.4f (not sin^2(3*pi/8)); measured %.4f agrees within finite-shot statistics." % (_grover_theory(), p))
+        else:
+            bullet(d, "Correct theory: the single-iteration N=8 peak is sin^2(3*theta) ~ %.4f; the measured peak %.4f did NOT agree with the analytic reference within tolerance." % (_grover_theory(), p))
         bullet(d, "QAS value: halving depth materially improves the chance of running within the decoherence budget on real hardware.")
     elif algo == "bv_pl":
         bullet(d, "The analytic reference (the secret) is SDK-independent: the same physics is verified in every framework.")
         bullet(d, "SDK-aware autocorrection: the harness skips Qiskit-only rewrites for PennyLane/Cirq, so delivered code is genuinely native.")
         bullet(d, "Determinism: P = 1.000 — the secret is recovered with probability one in a single query.")
-    else:
+    elif vok:
         bullet(d, "The harness completed the run autonomously with verified results.")
+    else:
+        bullet(d, "The harness completed the run autonomously, but the verification check did not pass; results are not asserted to be verified.")
     # Ion-trap emulator stage (Model Hardware Standard) — full-stack closing note.
     hw = ctx.get("hardware") or {}
     if hw.get("device"):
